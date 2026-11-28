@@ -165,6 +165,13 @@ internal static class Program {
                 LiquidSourceTriggers.MalePreLevel(0, false, true, 100f, 0f) == 0 &&
                 LiquidSourceTriggers.MalePreLevel(0, true, false, 100f, 0f) == 0,
                 "Female roles, stopped animations and secondary performers do not auto-emit");
+            Check(LiquidSourceTriggers.MalePreLevel(1, true, true, true,
+                      0f, 65f, 45f) == 2 &&
+                  LiquidSourceTriggers.MalePreLevel(1, false, true, true,
+                      100f, 100f, 45f) == 0 &&
+                  LiquidSourceTriggers.MalePreLevel(1, true, true, true,
+                      100f, 20f, 45f) == 0,
+                  "marked FemboyMode heroine uses female gauge and no unmarked alias");
             Check(LiquidSourceTriggers.MalePreLevel(0, true, true, 25f, 45f) == 0 &&
                 LiquidSourceTriggers.MalePreLevel(0, true, true, float.NaN, 0f) == 0,
                 "Below-threshold and invalid gauge values never trigger emission");

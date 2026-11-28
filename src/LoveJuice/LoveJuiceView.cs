@@ -9,13 +9,13 @@ namespace LoveJuice {
         internal int SelectedFaceLevel = -1, SelectedBodyLevel = -1,
             SelectedIntimateLevel = -1;
         internal bool SelectedMalePreReady;
-        internal bool Enabled, HasScene, Face, SalivaAnytime, ExperimentalSpheres, Body, Intimate, MalePre, Milk, Shower, Special, Collision;
+        internal bool Enabled, HasScene, Face, SalivaAnytime, ExperimentalSpheres, Body, Intimate, MalePre, Milk, Special, Collision;
         internal int ActorCount, ActiveParticles, MaximumParticles, PreviewChannel;
         internal string[] ActorNames = new string[0];
         internal int SelectedActorIndex = -1;
         internal float Interval, Gravity, Damping, Lifetime, Scale, LaunchSpeed, MilkThreshold, MalePreThreshold;
         internal Action<bool> ChangeEnabled, ChangeFace, ChangeSalivaAnytime, ChangeExperimentalSpheres, ChangeBody, ChangeIntimate, ChangeMalePre, ChangeMilk,
-            ChangeShower, ChangeSpecial, ChangeCollision;
+            ChangeSpecial, ChangeCollision;
         internal Action<int> ChangeMaximum, ChangePreviewChannel, SelectActor;
         internal Action<float> ChangeInterval, ChangeGravity, ChangeDamping,
             ChangeLifetime, ChangeScale, ChangeLaunchSpeed, ChangeMilkThreshold, ChangeMalePreThreshold;
@@ -38,7 +38,7 @@ namespace LoveJuice {
                 SameNames(ActorNames, other.ActorNames) &&
                 Face == other.Face && SalivaAnytime == other.SalivaAnytime &&
                 ExperimentalSpheres == other.ExperimentalSpheres && Body == other.Body && Intimate == other.Intimate && MalePre == other.MalePre &&
-                Milk == other.Milk && Shower == other.Shower && Special == other.Special &&
+                Milk == other.Milk && Special == other.Special &&
                 Collision == other.Collision && Near(Interval, other.Interval) &&
                 Near(Gravity, other.Gravity) && Near(Damping, other.Damping) &&
                 Near(Lifetime, other.Lifetime) && Near(Scale, other.Scale) &&
@@ -91,7 +91,7 @@ namespace LoveJuice {
                 new Label(m.NativeSourceState, "lovejuice-native-host-state") {
                     WordWrap = true
                 }.MinHeight(30f),
-                new Checkbox("口水拉丝", m.Face, m.ChangeFace, "lovejuice-face")
+                new Checkbox("口部液滴（原生物理）", m.Face, m.ChangeFace, "lovejuice-face")
                     .Enabled(m.Enabled).Height(28f),
                 new Label("亲吻，或开启扩展后：口部动作 / 面部口水状态",
                     "lovejuice-saliva-condition").Height(26f),
@@ -109,7 +109,7 @@ namespace LoveJuice {
                 new Checkbox("男性前液（代理条件）", m.MalePre,
                     m.ChangeMalePre, "lovejuice-male-pre")
                     .Enabled(m.Enabled).Height(28f),
-                new Label("仅主男性，循环动作中男性快感达到设定阈值；并非真实前液事件",
+                new Label("主男性使用男性快感；FemboyMode 标记角色使用女性快感；均需末端骨骼",
                     "lovejuice-pre-condition") { WordWrap = true }.MinHeight(34f)
             };
 
@@ -123,9 +123,6 @@ namespace LoveJuice {
                     "lovejuice-proxy-warning") { WordWrap = true }.MinHeight(33f),
                 new Checkbox("乳液：女性快感代理", m.Milk, m.ChangeMilk,
                     "lovejuice-milk").Enabled(m.Enabled).Height(30f),
-                new Checkbox("淋浴：动作名含 shower", m.Shower,
-                    m.ChangeShower, "lovejuice-shower")
-                    .Enabled(m.Enabled).Height(30f),
                 new Checkbox("FemboyMode 额外来源", m.Special,
                     m.ChangeSpecial, "lovejuice-special")
                     .Enabled(m.Enabled).Height(30f),
@@ -193,9 +190,9 @@ namespace LoveJuice {
                         .ExpandWidth().Height(36f),
                 new HStack(5f) {
                     new ComboBox<int>("来源", m.PreviewChannel,
-                        new[] {0, 1, 2, 3, 4, 5, 6, 7},
-                        i => i == 0 ? "水" : i == 1 ? "口水" :
-                            i == 2 ? "身体" : i == 3 ? "淋浴" :
+                        new[] {0, 1, 2, 4, 5, 6, 7},
+                        i => i == 0 ? "水" : i == 1 ? "口部" :
+                            i == 2 ? "身体" :
                             i == 4 ? "乳液" : i == 5 ? "附加" :
                             i == 6 ? "爱液" : "前液",
                         m.ChangePreviewChannel, "lovejuice-preview-channel")

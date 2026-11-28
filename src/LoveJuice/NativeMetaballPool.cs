@@ -212,8 +212,9 @@ namespace LoveJuice
         internal bool Spawn(ChaControl actor, LoveJuiceChannel kind,
             Vector3 origin, Vector3 velocity, int limit, float speed)
         {
-            if (actor == null || kind == LoveJuiceChannel.Saliva ||
-                scene == null || scene.flags == null) return false;
+            if (actor == null || kind == LoveJuiceChannel.Shower ||
+                scene == null || scene.flags == null ||
+                !scene.flags.isFreeH) return false;
             maxActive = Mathf.Clamp(limit, 1, 128);
             if (ActiveCount + 2 > maxActive) return false;
             if (!Resolve()) return false;
@@ -235,15 +236,19 @@ namespace LoveJuice
             e.Axis.transform.rotation = Quaternion.LookRotation(
                 direction, Vector3.forward);
             float launch = Mathf.Clamp(
-                Mathf.Max(.07f, velocity.magnitude + speed * .15f),
-                .07f, 1.4f);
+                Mathf.Max(.035f, velocity.magnitude + speed * .09f),
+                .035f, .8f);
             MetaballShoot shot = e.Shoot;
             shot.shootForce = ForceMode.VelocityChange;
             shot.speedSMin = shot.speedMMin = shot.speedLMin = launch * .9f;
             shot.speedSMax = shot.speedMMax = shot.speedLMax = launch * 1.1f;
             shot.randomRotationS = shot.randomRotationM =
-                shot.randomRotationL = new Vector2(4f, 4f);
-            shot.aInterval = new[] { .06f };
+                shot.randomRotationL = new Vector2(2f, 2f);
+            // Retain the native mesh/particle behavior but damp the
+            // splashing and let successive blobs stay near one another.
+            shot.drag = Mathf.Max(shot.drag, 1.6f);
+            shot.dragDropDown = Mathf.Max(shot.dragDropDown, .8f);
+            shot.aInterval = new[] { .10f };
             shot.maxMetaball = Mathf.Max(shot.maxMetaball, 4);
             try {
                 shot.ShootMetaBallStart(false);

@@ -41,3 +41,12 @@ The **只读检查本机 Studio 液体资源** button examines installed native 
 - Do not change JuiceControl UI or couple either plugin to the other's runtime state. Only bug fixes in JuiceControl are within scope.
 
 This README describes the **implemented current behavior**, not a claim that all user-requested final visual fidelity has been achieved.
+
+
+## 0.4.1 — Free H native-droplet parity
+
+- Automatic emission is restricted to **Free H**. Shower detection, its toggle and channel-3 UI entry have been removed; the deprecated numeric enum slot is retained only for compatibility.
+- Replaced the custom saliva filament path with the same native 3-D MetaballShoot drip path as the other channels; face readback/active oral cues and manual previews now feed that source.
+- Slower, more viscous defaults: 0.44s base source interval, lower launch, narrower spread, increased native drag, and 0.10s paired-drop interval. Existing saved config remains authoritative.
+- The marked FemboyMode heroine now shares the male-pre-fluid proxy using the actual female gauge. The emission needs the discovered **cm_J_dan109_00** tip; unmarked females never emit that channel.
+- Intimate fluid requires the Kokan bone, and milk prefers nipple/end bones with bust-bone fallback. Never fall back to the pelvis/torso/root or shaft base and falsely claim anatomical alignment.

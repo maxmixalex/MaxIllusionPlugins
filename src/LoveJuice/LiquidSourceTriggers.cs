@@ -75,7 +75,19 @@ namespace LoveJuice {
 
         internal static int MalePreLevel(int sex, bool activeLoop, bool isPrimary,
             float gauge, float threshold) {
-            if (sex != 0 || !activeLoop || !isPrimary ||
+            return MalePreLevel(sex, false, activeLoop, isPrimary,
+                gauge, gauge, threshold);
+        }
+
+        // FemboyMode-marked heroines retain sex==1 in game data. The source
+        // is nevertheless their actual animated tip bone; the threshold
+        // comes from the native female gauge, never a fabricated male gauge.
+        internal static int MalePreLevel(int sex, bool markedFemboy,
+            bool activeLoop, bool eligible,
+            float maleGauge, float femaleGauge, float threshold) {
+            float gauge = sex == 0 ? maleGauge :
+                sex == 1 && markedFemboy ? femaleGauge : float.NaN;
+            if (!activeLoop || !eligible ||
                 float.IsNaN(gauge) || float.IsInfinity(gauge) ||
                 float.IsNaN(threshold) || float.IsInfinity(threshold)) return 0;
             float minimum = Math.Max(0f, Math.Min(100f, threshold));
