@@ -32,7 +32,7 @@ namespace MaximumUI {
         }
 
         public IList<UiStateEntry> Snapshot() {
-            List<UiStateEntry> result = new List<UiStateEntry>();
+            List<UiStateEntry> result = new List<UiStateEntry>(states.Count);
             foreach (KeyValuePair<string, object> pair in states) {
                 result.Add(new UiStateEntry {
                     Id = pair.Key,

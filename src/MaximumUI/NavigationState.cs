@@ -21,7 +21,9 @@ namespace MaximumUI {
         // focusable rows must not allocate on every Layout/Repaint event.
         private const int MaximumPooledItems = 8192;
         private readonly List<NavigationItem> itemPool = new List<NavigationItem>();
-        private readonly Dictionary<string, NavigationItem> itemById = new Dictionary<string, NavigationItem>();
+        private readonly Dictionary<string, NavigationItem> itemById = new Dictionary<string, NavigationItem>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> firstIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
+        private int indexedCount;
         private string focusedId;
         private string requestedFocusId;
         private string defaultFocusId;
@@ -69,6 +71,10 @@ namespace MaximumUI {
                 item = new NavigationItem();
                 if (slot < MaximumPooledItems) itemPool.Add(item);
             }
+            // Build the sequence index only when keyboard traversal needs it.
+            // Pooled slots retain the previous frame's canonical IDs, allowing
+            // an unchanged sequence to keep its index across Layout/Repaint.
+            if (slot < indexedCount && !string.Equals(item.Id, id, StringComparison.Ordinal)) InvalidateIndices();
             item.Id = id;
             item.Key = widget.IdentityKeyText;
             item.Path = path ?? string.Empty;
@@ -78,7 +84,9 @@ namespace MaximumUI {
 
             items.Add(item);
             itemById[id] = item;
-            itemById[widget.PathIdentity(path)] = item;
+            string pathId = widget.PathIdentity(path);
+            // Unkeyed Identity returns this exact cached path string.
+            if (!ReferenceEquals(id, pathId)) itemById[pathId] = item;
 
             if (widget.HasDefaultFocus && string.IsNullOrEmpty(defaultFocusId)) defaultFocusId = id;
             if (widget.RequestFocus) {
@@ -91,6 +99,7 @@ namespace MaximumUI {
         }
 
         public void EndFrame() {
+            if (indexedCount > items.Count) InvalidateIndices();
             HashSet<string> oldRequests = previousFocusRequests;
             previousFocusRequests = currentFocusRequests;
             currentFocusRequests = oldRequests;
@@ -169,7 +178,7 @@ namespace MaximumUI {
         }
 
         public IList<NavigationItem> Snapshot() {
-            List<NavigationItem> result = new List<NavigationItem>();
+            List<NavigationItem> result = new List<NavigationItem>(items.Count);
             for (int i = 0; i < items.Count; i++) {
                 result.Add(items[i].Clone());
             }
@@ -189,11 +198,24 @@ namespace MaximumUI {
         }
 
         private int FocusedIndex() {
-            for (int i = 0; i < items.Count; i++) {
-                if (string.Equals(items[i].Id, focusedId, StringComparison.Ordinal)) return i;
+            // Duplicate identities historically step from their first registered
+            // item, while FocusedItem/path aliases resolve the last registration.
+            // Index canonical identities separately from path aliases only on
+            // demand; registration-heavy idle frames do not maintain this map.
+            if (indexedCount > items.Count) InvalidateIndices();
+            for (int i = indexedCount; i < items.Count; i++) {
+                string id = items[i].Id;
+                if (!firstIndexById.ContainsKey(id)) firstIndexById.Add(id, i);
             }
+            indexedCount = items.Count;
+            int index;
+            return focusedId != null && firstIndexById.TryGetValue(focusedId, out index) && index < items.Count
+                ? index : -1;
+        }
 
-            return -1;
+        private void InvalidateIndices() {
+            firstIndexById.Clear();
+            indexedCount = 0;
         }
 
         private static string ItemId(Widget widget, string path) {

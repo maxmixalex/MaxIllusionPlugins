@@ -70,10 +70,14 @@ namespace MaximumUI.Tests {
                 PluginEditorViewTests.RunAll();
                 EmbeddedUiTests.Run();
                 InlineDialogLayoutTests.RunAll();
+                PerformanceRegressionTests.RunAll();
+                CollectionPerformanceRegressionTests.RunAll();
+                RenderLayoutPerformanceTests.RunAll();
                 if (Environment.GetEnvironmentVariable("MAXIMUMUI_BENCHMARK") == "1") MeasureBuildAndLayoutPerformance();
                 int count = 42 + ScrollChromeTests.TestCount + EditingAndRoutingTests.TestCount + PainterCompositionTests.TestCount + ScrollMeasurementTests.TestCount + WindowActivationTests.TestCount + RetainedTextFocusTests.TestCount + JuiceParityTests.TestCount + WardrobeViewTests.TestCount + HSControlViewTests.TestCount + LoveJuiceViewTests.TestCount + Mdl2DesignTests.TestCount + Mdl2PopupTests.TestCount + ThemeDesignTests.TestCount + UiInteractionTests.TestCount + MountRoutingTests.TestCount
                     + UiFollowupReviewTests.TestCount + CoordinateTests.TestCount + DialogLayoutTests.TestCount + NumericInputTests.TestCount
-                    + PluginEditorViewTests.TestCount + EmbeddedUiTests.TestCount + InlineDialogLayoutTests.TestCount;
+                    + PluginEditorViewTests.TestCount + EmbeddedUiTests.TestCount + InlineDialogLayoutTests.TestCount
+                    + PerformanceRegressionTests.TestCount + CollectionPerformanceRegressionTests.TestCount + RenderLayoutPerformanceTests.TestCount;
                 Console.WriteLine("MaximumUI regression groups: " + count + " passed.");
                 Console.WriteLine("MaximumUI headless tests passed.");
                 return 0;

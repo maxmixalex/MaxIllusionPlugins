@@ -5,6 +5,7 @@ namespace MaximumUI {
     public sealed class RenderContext {
         private readonly List<DropdownOverlay> dropdowns = new List<DropdownOverlay>();
         private readonly List<ComboBoxState> comboBoxStates = new List<ComboBoxState>();
+        private readonly StateIdCache stateIds = new StateIdCache();
 
         public string MountId;
         public MaximumTheme Theme;
@@ -57,8 +58,17 @@ namespace MaximumUI {
         }
 
         internal string StateId(Widget widget, string suffix, string path) {
-            string keyPart = widget != null && widget.Key != null ? "key:" + widget.Key : "path:" + path;
-            return MountId + ":" + keyPart + ":" + suffix;
+            object key = widget == null ? null : widget.Key;
+            // Only strings can bypass ToString. Arbitrary user keys may have a
+            // mutable textual identity or observable ToString behavior; caching
+            // those by object identity would silently change state routing.
+            string identity = key == null ? path : key as string ?? key.ToString();
+            if (KeyMayRunUserCode(key) && Theme != null) Theme.RefreshTextMeasurements();
+            return stateIds.Get(MountId, key != null, identity, suffix);
+        }
+
+        internal static bool KeyMayRunUserCode(object key) {
+            return key != null && !(key is string) && System.Type.GetTypeCode(key.GetType()) == System.TypeCode.Object;
         }
 
         internal void RegisterDropdown(DropdownOverlay dropdown) {

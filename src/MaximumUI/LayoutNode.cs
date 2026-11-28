@@ -40,6 +40,7 @@ namespace MaximumUI {
         public System.Func<string, float, float> MeasureWrappedTextHeight;
         public System.Func<Label, float> MeasureLabelWidth;
         public System.Func<Label, float, float> MeasureLabelHeight;
+        internal System.Action TextMeasurementBoundary;
     }
 
     public sealed class LayoutNode {
@@ -52,6 +53,14 @@ namespace MaximumUI {
         internal float ScrollMeasureWidth;
         internal float ScrollWideMeasureWidth;
         internal float ScrollWideContentHeight;
+        // Only cache-owned layouts are remeasured in place. Remember declaration
+        // indices so the very common unchanged shape also reuses path strings.
+        internal int DeclarationIndex = -1;
+        internal bool ReuseChildPaths;
+
+        internal void TrimChildren(int count) {
+            if (count < children.Count) children.RemoveRange(count, children.Count - count);
+        }
 
         public IList<LayoutNode> Children {
             get { return children; }

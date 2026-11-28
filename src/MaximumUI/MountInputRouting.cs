@@ -43,10 +43,40 @@ namespace MaximumUI {
         }
 
         internal void Route(IList<MountInputTarget> orderedTargets, MuiEventType type, int button, bool rawMouseUp = false) {
-            ValidateOwners(orderedTargets);
-            ObserveFocusRequests(orderedTargets);
-            if (keyboardOwner == null && !keyboardDismissed) keyboardOwner = TopAvailable(orderedTargets, false);
-            modalOwner = TopAvailable(orderedTargets, true);
+            bool pointerEvent = IsPointerEvent(type);
+            bool keyboardAvailable = false;
+            bool pointerAvailable = false;
+            MountInputTarget topAvailable = null;
+            MountInputTarget topModal = null;
+            MountInputTarget topCapture = null;
+            MountInputTarget hit = null;
+            MountInputTarget requestedFocus = null;
+            // Owner validation, focus requests, topmost modal and pointer facts
+            // all use the same ordered set. Gather them in one forward pass;
+            // overwriting candidates preserves the original topmost precedence.
+            for (int i = 0; i < orderedTargets.Count; i++) {
+                MountInputTarget target = orderedTargets[i];
+                bool focusChanged = target.ObservedFocusRevision != target.ExplicitFocusRevision;
+                if (focusChanged) target.ObservedFocusRevision = target.ExplicitFocusRevision;
+                if (!target.Available) continue;
+                if (ReferenceEquals(target, keyboardOwner)) keyboardAvailable = true;
+                if (ReferenceEquals(target, pointerOwner)) pointerAvailable = true;
+                topAvailable = target;
+                if (target.HasModal) topModal = target;
+                if (focusChanged) requestedFocus = target;
+                if (pointerEvent) {
+                    if (target.HasPointerCapture) topCapture = target;
+                    if (target.PointerHit) hit = target;
+                }
+            }
+            if (!keyboardAvailable) keyboardOwner = null;
+            if (!pointerAvailable || (heldButton < 0 && pointerOwner != null && !pointerOwner.HasPointerCapture)) {
+                pointerOwner = null;
+                heldButton = -1;
+            }
+            if (requestedFocus != null) Focus(requestedFocus);
+            if (keyboardOwner == null && !keyboardDismissed) keyboardOwner = topAvailable;
+            modalOwner = topModal;
 
             if (modalOwner != null) {
                 if (!ReferenceEquals(pointerOwner, modalOwner)) {
@@ -58,7 +88,7 @@ namespace MaximumUI {
                 return;
             }
 
-            if (!IsPointerEvent(type)) {
+            if (!pointerEvent) {
                 EventOwner = KeyboardOwner;
                 // Another OnGUI host may already have consumed the release.
                 // Return the lease without reactivating its consumed event.
@@ -66,18 +96,7 @@ namespace MaximumUI {
                 return;
             }
 
-            if (pointerOwner == null) {
-                for (int i = orderedTargets.Count - 1; i >= 0; i--) {
-                    MountInputTarget target = orderedTargets[i];
-                    if (target.Available && target.HasPointerCapture) { pointerOwner = target; break; }
-                }
-            }
-
-            MountInputTarget hit = null;
-            for (int i = orderedTargets.Count - 1; i >= 0; i--) {
-                MountInputTarget target = orderedTargets[i];
-                if (target.Available && target.PointerHit) { hit = target; break; }
-            }
+            if (pointerOwner == null) pointerOwner = topCapture;
             EventOwner = pointerOwner ?? hit;
 
             if (type == MuiEventType.MouseDown) {
@@ -118,32 +137,9 @@ namespace MaximumUI {
                 type == MuiEventType.KeyUp || type == MuiEventType.TextInput;
         }
 
-        private static bool IsPointerEvent(MuiEventType type) {
+        internal static bool IsPointerEvent(MuiEventType type) {
             return type == MuiEventType.MouseDown || type == MuiEventType.MouseUp ||
                 type == MuiEventType.MouseDrag || type == MuiEventType.MouseMove || type == MuiEventType.ScrollWheel;
-        }
-
-        private void ValidateOwners(IList<MountInputTarget> targets) {
-            if (!ContainsAvailable(targets, keyboardOwner)) keyboardOwner = null;
-            if (!ContainsAvailable(targets, pointerOwner) ||
-                (heldButton < 0 && pointerOwner != null && !pointerOwner.HasPointerCapture)) {
-                pointerOwner = null;
-                heldButton = -1;
-            }
-        }
-
-        private static bool ContainsAvailable(IList<MountInputTarget> targets, MountInputTarget value) {
-            if (value == null || !value.Available) return false;
-            for (int i = 0; i < targets.Count; i++) if (ReferenceEquals(targets[i], value)) return true;
-            return false;
-        }
-
-        private static MountInputTarget TopAvailable(IList<MountInputTarget> targets, bool modalOnly) {
-            for (int i = targets.Count - 1; i >= 0; i--) {
-                MountInputTarget target = targets[i];
-                if (target.Available && (!modalOnly || target.HasModal)) return target;
-            }
-            return null;
         }
 
         internal static MuiRect RootWindowRect(Window window, MuiRect saved, bool initialized, bool folded,
