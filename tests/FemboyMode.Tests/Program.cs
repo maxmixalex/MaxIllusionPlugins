@@ -118,12 +118,14 @@ internal static class Program
         var hiddenAnatomy = FemboyRules.FluidProfileForVisibility(false);
         var shownAnatomy = FemboyRules.FluidProfileForVisibility(true);
         Check(hiddenAnatomy.SpeedMultiplier > 0f &&
-              hiddenAnatomy.SpeedMultiplier < shownAnatomy.SpeedMultiplier &&
-              hiddenAnatomy.LocalPitchOffset != shownAnatomy.LocalPitchOffset,
-              "concealed male anatomy uses a shorter redirected ballistic path");
+              hiddenAnatomy.SpeedMultiplier <= shownAnatomy.SpeedMultiplier * .2f &&
+              hiddenAnatomy.SpreadMultiplier < shownAnatomy.SpreadMultiplier &&
+              hiddenAnatomy.DownwardBlend >= .95f,
+              "concealed anatomy launches slowly and almost straight down");
         Check(shownAnatomy.SpeedMultiplier == 1f &&
               shownAnatomy.SpreadMultiplier == 1f &&
-              shownAnatomy.LocalPitchOffset == 0f,
+              shownAnatomy.LocalPitchOffset == 0f &&
+              shownAnatomy.DownwardBlend == 0f,
               "visible penis preserves normal shaft-relative parabola");
         // The live visibleSon flag is independent of any single shorts slot:
         // a covered one-piece outfit does not become naked when shorts are absent.

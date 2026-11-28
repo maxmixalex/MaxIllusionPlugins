@@ -236,6 +236,7 @@ namespace FemboyMode
         private Transform shaftTip;
         private float clothingPitchOffset;
         private bool clothingConcealsTip;
+        private float downwardBlend;
         private Vector3 initialLocalOffset;
 
         public void SetClothingPitchOffset(float degrees)
@@ -243,8 +244,9 @@ namespace FemboyMode
             clothingPitchOffset = FemboyRules.SafeLocalFluidPitch(degrees);
         }
 
-        public void SetConcealed(bool concealed) {
+        public void SetConcealed(bool concealed, float blend) {
             clothingConcealsTip = concealed;
+            downwardBlend = Mathf.Clamp01(blend);
         }
 
         public void Configure(ChaControl target, Transform root, Transform tip)
@@ -283,13 +285,21 @@ namespace FemboyMode
             // covering garment, move the source to the visible fabric
             // edge instead of launching through the underlying mesh.
             // This offset follows the character pose, not world space.
-            if (transform.parent != null) {
-                Vector3 surface = clothingConcealsTip
-                    ? (-actor.transform.up * .012f + direction * .007f)
-                    : Vector3.zero;
-                transform.localPosition = initialLocalOffset +
-                    transform.parent.InverseTransformVector(surface);
+            if (clothingConcealsTip && shaftRoot != null) {
+                // Concealed source starts near the base/fabric surface,
+                // NOT the invisible tip that could be centimetres away.
+                transform.position = shaftRoot.position +
+                    direction * .018f - actor.transform.up * .012f;
+            } else if (transform.parent != null) {
+                transform.localPosition = initialLocalOffset;
             }
+
+            // Concealed fluid is short runoff, almost vertical in world
+            // gravity. In the exposed case retain full bone-relative aim.
+            Vector3 launchDirection = clothingConcealsTip
+                ? Vector3.Lerp(direction, Vector3.down,
+                    downwardBlend).normalized
+                : direction;
 
             // Use the root bone's rotated anatomical up to construct a
             // stable frame around the shaft. The pitch therefore follows
@@ -311,8 +321,17 @@ namespace FemboyMode
             if (anatomicalUp.sqrMagnitude < 0.000001f)
                 return;
 
+            if (clothingConcealsTip) {
+                // World-down direction is explicitly intentional here:
+                // runoff should fall even if the actor is reclining.
+                anatomicalUp = Vector3.ProjectOnPlane(
+                    actor.transform.forward, launchDirection);
+                if (anatomicalUp.sqrMagnitude < .000001f)
+                    anatomicalUp = Vector3.ProjectOnPlane(
+                        Vector3.forward, launchDirection);
+            }
             Quaternion boneFrame = Quaternion.LookRotation(
-                direction, anatomicalUp.normalized);
+                launchDirection, anatomicalUp.normalized);
             float localPitch = FemboyRules.SafeLocalFluidPitch(
                 FemboyModePlugin.FluidLocalPitch.Value);
             transform.rotation = boneFrame * Quaternion.Euler(
@@ -843,7 +862,7 @@ namespace FemboyMode
                 profile.SpreadMultiplier, 0f, 30f);
             if (trajectory != null) {
                 trajectory.SetClothingPitchOffset(profile.LocalPitchOffset);
-                trajectory.SetConcealed(!visible);
+                trajectory.SetConcealed(!visible, profile.DownwardBlend);
             }
             appliedVisibleSon = visible;
             appliedExposureSignature = ExposureSignature();

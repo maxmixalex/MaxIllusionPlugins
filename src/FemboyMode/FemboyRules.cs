@@ -50,6 +50,8 @@ namespace FemboyMode
             internal float SpeedMultiplier;
             internal float SpreadMultiplier;
             internal float LocalPitchOffset;
+            // 0 = anatomical bone direction; 1 = world gravity.
+            internal float DownwardBlend;
         }
 
         // This is the live game's genital-visibility flag, not an inference
@@ -105,11 +107,14 @@ namespace FemboyMode
             return visibleSon
                 ? new FluidClothingProfile {
                     SpeedMultiplier = 1f, SpreadMultiplier = 1f,
-                    LocalPitchOffset = 0f
+                    LocalPitchOffset = 0f, DownwardBlend = 0f
                 }
                 : new FluidClothingProfile {
-                    SpeedMultiplier = .32f, SpreadMultiplier = 1.35f,
-                    LocalPitchOffset = -20f
+                    // A hidden model must not keep the exposed shaft's
+                    // long ballistic arc. Low speed + near-vertical gravity
+                    // direction creates a short fabric-edge runoff.
+                    SpeedMultiplier = .14f, SpreadMultiplier = .4f,
+                    LocalPitchOffset = 0f, DownwardBlend = .96f
                 };
         }
 
