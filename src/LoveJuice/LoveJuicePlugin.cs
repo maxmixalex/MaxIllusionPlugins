@@ -438,9 +438,13 @@ namespace LoveJuice {
         // and source timing as body, milk and intimate fluids. No strand
         // renderer, detached mesh chain or fake fixed mouth-to-mouth anchor.
         private void TickSaliva(float delta) {
-            if (!face.Value || scene == null || scene.flags == null)
-                return;
             bool explicitPreview = Time.unscaledTime < manualSalivaUntil;
+            // Explicit F9 preview must work even when automatic mouth
+            // emissions are turned off, just as it did before replacing
+            // the obsolete custom strand renderer.
+            if ((!face.Value && !explicitPreview) ||
+                scene == null || scene.flags == null)
+                return;
             bool nativeKiss = LiquidSourceTriggers.KissAnimationSignal(
                 scene.flags.nowAnimStateName,
                 scene.flags.click == HFlag.ClickKind.mouth);
