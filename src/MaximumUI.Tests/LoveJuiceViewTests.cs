@@ -21,7 +21,7 @@ namespace MaximumUI.Tests {
                 ActorNames = new[] { "1. Alice", "2. Bob" }, SelectedActorIndex = 0,
                 ActiveParticles = 4, ChangeEnabled = delegate { },
                 ChangeFace = delegate { }, ChangeBody = delegate { },
-                ChangeMilk = delegate { }, ChangeShower = delegate { },
+                ChangeMilk = delegate { },
                 ChangeSpecial = delegate { }, ChangeCollision = delegate { },
                 ChangeMaximum = delegate { }, ChangePreviewChannel = delegate { },
                 ChangeInterval = delegate { }, ChangeGravity = delegate { },
