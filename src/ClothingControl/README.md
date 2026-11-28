@@ -45,3 +45,10 @@ dotnet build src/ClothingControl/ClothingControl.csproj -c Release
 输出 `bin/Release/ClothingControl/KK_ClothingControl.dll`。安装时还需要同次构建的 `MaximumUI.dll`、`MaxIllusionPlugins.Common.dll` 以及游戏已有的 BepInEx 5、KKAPI。
 
 验证：PluginCore.Regression 覆盖 XML 保存/覆盖/读回、重复名称、损坏文件保护、槽位及物品身份匹配。真实 Maker / Studio 的配装重载、扩展饰品和窗口操作仍需要游戏内测试。
+
+
+## v0.5.10 — Native wardrobe state parity
+
+- Omit missing garment slots instead of drawing `未装备` placeholders. The garment editor no longer remaps top state to a synthetic bottom/bra/underwear row. Actual accessories, including modded clothing, are edited in the accessory tab; coupled native garment states remain owned by `ChaControl.SetClothesState`.
+- The coordinate dropdown remains selectable in Free H; whole-outfit reload is gated to a native idle animation to avoid invalidating a running motion.
+- Accessory search trailing debounce reduced from 300ms to 90ms.

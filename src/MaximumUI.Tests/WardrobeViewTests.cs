@@ -201,64 +201,22 @@ namespace MaximumUI.Tests {
         }
 
         private static void LinkedOnePieceBottomRemainsOperable() {
-            // A genuine empty lower slot is distinct from a one-piece
-            // top that supplies the game's native bottom-state channel.
+            // User-selected ClothingStateMenu parity: a missing native
+            // garment is absent, not a synthetic linked/unequipped row.
             WardrobeViewModel model = Create();
             model.Page = 0;
             model.Garments.Add(new WardrobeRow {
-                Slot = 0, Label = "上衣", State = 0, Item = 120,
-                AllowedStates = new[] {0, 1, 3}, ChangeState = delegate {}
-            });
-            model.Garments.Add(new WardrobeRow {
-                Slot = 1, Label = "下装", State = -1, Item = 0,
-                AllowedStates = new int[0]
+                Slot = 0, Label = "上衣", Item = 120, State = 0,
+                AllowedStates = new[] {0, 1, 3}, ChangeState = delegate { }
             });
             Widget widget = new WardrobeView { Model = model }.Build(null);
-            Require(Find(widget, "garment-not-equipped-1") != null,
-                "Truly absent bottom may show an unequipped placeholder");
-
-            int requested = -1;
-            model.Garments[1].Item = 120; // native linked top identity
-            model.Garments[1].Label = "下装（连体）";
-            model.Garments[1].State = 1;
-            model.Garments[1].AllowedStates = new[] {0, 1, 3};
-            model.Garments[1].ChangeState = value => requested = value;
-            widget = new WardrobeView { Model = model }.Build(null);
             Require(Find(widget, "garment-not-equipped-1") == null &&
-                Find(widget, "garment-not-changeable-1") == null &&
-                Find(widget, "garment-state-1-current") is Button,
-                "One-piece bottom must retain a real cycling control");
-            ((ArrowButton)Find(widget, "garment-state-1-next")).OnClick();
-            Require(requested == 3,
-                "One-piece lower half dispatches native bottom-state change");
+                    Find(widget, "garment-1") == null &&
+                    Find(widget, "garment-state-0-current") is Button,
+                "Only independently equipped native garment rows appear");
             Require(Find(widget, "wardrobe-wear-all") != null &&
-                Find(widget, "wardrobe-hide-all") != null,
-                "Cross-slot state retains garment batch controls");
-
-            // One-piece tops can also own the bra; integrated bra designs
-            // can in turn own shorts. These are live controls (not missing
-            // outfit placeholders) even when standalone IDs are zero.
-            int braRequested = -1, shortsRequested = -1;
-            model.Garments.Add(new WardrobeRow {
-                Slot = 2, Label = "胸罩（随上衣）", State = 0, Item = 120,
-                AllowedStates = new[] {0, 1, 3},
-                ChangeState = state => braRequested = state
-            });
-            model.Garments.Add(new WardrobeRow {
-                Slot = 3, Label = "内裤（随上衣）", State = 1, Item = 120,
-                AllowedStates = new[] {0, 1, 3},
-                ChangeState = state => shortsRequested = state
-            });
-            widget = new WardrobeView { Model = model }.Build(null);
-            Require(Find(widget, "garment-state-2-current") is Button &&
-                Find(widget, "garment-state-3-current") is Button &&
-                Find(widget, "garment-not-equipped-2") == null &&
-                Find(widget, "garment-not-equipped-3") == null,
-                "Integrated bra and shorts retain actual cycling controls");
-            ((ArrowButton)Find(widget, "garment-state-2-next")).OnClick();
-            ((ArrowButton)Find(widget, "garment-state-3-next")).OnClick();
-            Require(braRequested == 1 && shortsRequested == 3,
-                "Integrated underwear dispatches owner-channel native transitions");
+                    Find(widget, "wardrobe-hide-all") != null,
+                "Native all-wear and all-hide remain available");
         }
 
         private static void NineGarmentRowsFitWindowWithoutInternalScroll() {
@@ -358,6 +316,10 @@ namespace MaximumUI.Tests {
                 "Free H still allows native garment edits and same-coordinate presets.");
             WardrobeViewModel copy = Create();
             Require(!m.SameDisplayAs(copy), "H-scene coordinate restriction must invalidate retained UI.");
+            m.CanChangeCoordinate = true;
+            widget = view.Build(null);
+            Require(Find(widget, "wardrobe-coordinate").Enabled,
+                "A safe idle Free H coordinate can be chosen in the native dropdown.");
         }
 
         private static void SceneScopeAndCancelAreIndependent() {

@@ -26,7 +26,7 @@ namespace ClothingControl {
     [BepInPlugin(GUID, "ClothingControl", Version)]
     public sealed class ClothingControlPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.ClothingControl";
-        public const string Version = "0.5.9";
+        public const string Version = "0.5.10";
         private const string MountId = GUID + ".window";
         private static readonly string[] CoordinateNames = {
             "学生服（校内）", "学生服（放学）", "体操服", "泳装", "社团", "私服", "睡衣"
@@ -43,7 +43,7 @@ namespace ClothingControl {
             "male1", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private int page, accessoryGroup;
         // TextField updates immediately, but the expensive filtered list
-        // changes only after 300ms without typing (true trailing debounce).
+        // changes only after 90ms without typing (responsive trailing debounce).
         private string accessoryQuery = string.Empty;
         private string accessoryDraft = string.Empty;
         private float accessoryFilterDue = -1f;
@@ -654,7 +654,10 @@ namespace ClothingControl {
                 CoordinateIndex = Coordinate(character), Presets = presets, PresetIndex = presetIndex,
                 Name = draft, Status = status, Error = store.Error, CanWrite = store.CanWrite,
                 Busy = Busy, HasTarget = character != null && coordinateCount > 0,
-                CanChangeCoordinate = !IsHScene() && (MakerAPI.InsideAndLoaded || IsStudio()),
+                // Keep the native coordinate chooser usable in all scenes.
+                // Animated Free H switches are rejected in the command
+                // handler, rather than disabling the whole selector.
+                CanChangeCoordinate = MakerAPI.InsideAndLoaded || IsStudio() || IsHScene(),
                 Scope = presetScope, CanScenePresets = sceneSupported, HasSceneTargets = characters.Count > 0,
                 Page = page, AccessoryGroup = accessoryGroup,
                 AccessoryQuery = accessoryDraft, AccessoryFilter = accessoryQuery,
@@ -675,10 +678,15 @@ namespace ClothingControl {
                 Refresh();
             };
             model.SelectCoordinate = index => {
-                // Never reload an entire coordinate during a running Free H
-                // animation; this would invalidate the current native rig.
-                if (!TargetCurrent(token, character) || IsHScene()) return;
-                if (Coordinate(character) != index) BeginCoordinateChange(character, index, null);
+                if (!TargetCurrent(token, character) ||
+                    index < 0 || index >= CoordinateCount(character)) return;
+                if (IsHScene() && !HSceneCoordinateIdle()) {
+                    status = "当前自由 H 动作正在播放，请切回待机再切换配装。";
+                    Refresh();
+                    return;
+                }
+                if (Coordinate(character) != index)
+                    BeginCoordinateChange(character, index, null);
             };
             int capturedScope = presetScope;
             model.ChangeScope = value => {
@@ -708,7 +716,7 @@ namespace ClothingControl {
             model.ChangeAccessoryQuery = value => {
                 if (!SessionCurrent(token, character) || Busy) return;
                 accessoryDraft = value ?? string.Empty;
-                accessoryFilterDue = Time.unscaledTime + .30f;
+                accessoryFilterDue = Time.unscaledTime + .09f;
                 // Do NOT rebuild the virtual list on every keystroke:
                 // the pending edit remains in the retained text field.
                 view.Model.AccessoryQuery = accessoryDraft;
@@ -791,26 +799,19 @@ namespace ClothingControl {
                     GarmentVisibility entry;
                     bool present = TryReadGarment(character, kind, out entry);
                     int[] states = present ? ReadGarmentOptions(character, kind) : new int[0];
-                    // A one-piece top with native notBot owns the bottom
-                    // channel even when parts[bot].id is zero. Display and
-                    // control its REAL bot state, not a disabled placeholder.
-                    WardrobeGarmentIdentity.Binding binding =
-                        ResolveGarmentBinding(character, kind);
-                    string label = GarmentLabels[i];
-                    if (present && binding.Linked) {
-                        if (kind == "bot") label = "下装（连体）";
-                        else if (kind == "bra") label = "胸罩（随上衣）";
-                        else if (kind == "shorts") label =
-                            character.notBra ? "内裤（随上衣）" : "内裤（随胸罩）";
-                    }
+                    // Match ClothingStateMenu: list only independently
+                    // equipped native clothing slots. Imported clothes in
+                    // accessory slots are handled by the Accessories tab.
+                    // Native SetClothesState handles its own link flags.
+                    if (!present) continue;
                     WardrobeRow row = new WardrobeRow {
-                        Slot = i, Item = present ? entry.Item : 0,
-                        Label = label,
-                        Visible = present && entry.Visible,
-                        State = present ? entry.State : -1,
+                        Slot = i, Item = entry.Item,
+                        Label = GarmentLabels[i],
+                        Visible = entry.Visible,
+                        State = entry.State,
                         AllowedStates = states
                     };
-                    if (present && states.Length > 1) {
+                    if (states.Length > 1) {
                         // Capture an immutable per-row identity. Never let
                         // missing/unsupported lower-garment slots silently
                         // disappear from the panel.
@@ -878,128 +879,47 @@ namespace ClothingControl {
             Refresh();
         }
 
-        // A top may publish a real lower-body reference even if its
-        // Coordinate metadata is not the built-in notBot flag. This is
-        // common among imported latex tops. The reference belongs to the
-        // loaded top and is only used if no standalone bot mesh exists.
-        private static bool LoadedTopOwnsBottomReference(ChaControl character) {
-            if (character == null || character.objClothes == null ||
-                character.objClothes.Length < 2 ||
-                character.objClothes[0] == null ||
-                character.objClothes[1] != null)
-                return false;
-            try {
-                MethodInfo getter = null;
-                foreach (MethodInfo candidate in typeof(ChaControl).GetMethods(
-                    BindingFlags.Public | BindingFlags.NonPublic |
-                    BindingFlags.Instance)) {
-                    ParameterInfo[] parameters = candidate.GetParameters();
-                    if (candidate.Name == "GetReferenceInfo" &&
-                        parameters.Length == 1 &&
-                        parameters[0].ParameterType.IsEnum) {
-                        getter = candidate;
-                        break;
-                    }
-                }
-                if (getter == null) return false;
-                Type keyType = getter.GetParameters()[0].ParameterType;
-                object referenceKey = Enum.Parse(keyType, "S_CTOP_B_DEF");
-                object reference = getter.Invoke(character,
-                    new[] { referenceKey });
-                // Modded tops can publish GameObject or Component references.
-                // ResolveGarmentBinding checks the actual native channel
-                // separately, so detecting an absent child state is safe.
-                return reference is GameObject || reference is Component;
-            } catch (Exception) {
-                // Some releases/mods do not expose this reference; never
-                // guess at the model's geometry from its display name.
-                return false;
-            }
-        }
-
-        // Game-native one-piece ownership, as implemented in
-        // ChaControl.AddClothesStateKind/SetClothesState:
-        //   notBot    => top owns bottom state;
-        //   notBra    => top owns bra state;
-        //   notShorts => bra owns shorts state.
-        // These flags do not guarantee that the child state dictionary
-        // exists. If absent, bind to the owner's actual native state
-        // rather than disabling the row or issuing an invalid child write.
-        private static WardrobeGarmentIdentity.Binding ResolveGarmentBinding(
-            ChaControl character, string kind) {
-            WardrobeGarmentIdentity.Binding none =
-                new WardrobeGarmentIdentity.Binding { StateSlot = -1 };
-            if (!GarmentVisibility.IsSupported(kind) ||
-                character == null || character.nowCoordinate == null ||
-                character.nowCoordinate.clothes == null ||
-                character.nowCoordinate.clothes.parts == null)
-                return none;
-
-            int slot = (int)(ChaFileDefine.ClothesKind)Enum.Parse(
-                typeof(ChaFileDefine.ClothesKind), kind);
-            var parts = character.nowCoordinate.clothes.parts;
-            if (slot < 0 || slot >= parts.Length) return none;
-            int ownItem = parts[slot] == null ? 0 : parts[slot].id;
-            int topItem = parts.Length > 0 && parts[0] != null
-                ? parts[0].id : 0;
-            int braItem = parts.Length > 2 && parts[2] != null
-                ? parts[2].id : 0;
-
-            return WardrobeGarmentIdentity.Resolve(
-                slot, ownItem, topItem, braItem,
-                character.notBot, character.notBra, character.notShorts,
-                character.IsClothesStateKind(slot),
-                character.IsClothesStateKind(0),
-                character.IsClothesStateKind(2),
-                kind == "bot" && LoadedTopOwnsBottomReference(character));
-        }
-
+        // Only independent native clothing slots appear in the garment
+        // editor. A one-piece top or accessory-clothing mod has no synthetic
+        // bottom row here. The native character API applies any real links.
         private static bool TryReadGarment(ChaControl character, string kind,
             out GarmentVisibility entry) {
             entry = null;
             if (character == null || character.fileStatus == null ||
-                character.fileStatus.clothesState == null) return false;
-            WardrobeGarmentIdentity.Binding binding =
-                ResolveGarmentBinding(character, kind);
-            if (binding.Item <= 0) return false;
+                character.fileStatus.clothesState == null ||
+                character.nowCoordinate == null ||
+                character.nowCoordinate.clothes == null ||
+                character.nowCoordinate.clothes.parts == null ||
+                !GarmentVisibility.IsSupported(kind))
+                return false;
             int slot = (int)(ChaFileDefine.ClothesKind)Enum.Parse(
                 typeof(ChaFileDefine.ClothesKind), kind);
-            int observedSlot = binding.StateSlot >= 0
-                ? binding.StateSlot : slot;
+            var parts = character.nowCoordinate.clothes.parts;
             var states = character.fileStatus.clothesState;
-            if (observedSlot < 0 || observedSlot >= states.Length)
+            if (slot < 0 || slot >= parts.Length ||
+                slot >= states.Length || parts[slot] == null ||
+                parts[slot].id <= 0 || states[slot] > 3 ||
+                !character.IsClothesStateKind(slot))
                 return false;
-            int current = states[observedSlot];
-            if (current < 0 || current > 3) return false;
             entry = new GarmentVisibility {
-                Kind = kind, Item = binding.Item,
-                Visible = current == 0, State = current
+                Kind = kind, Item = parts[slot].id,
+                Visible = states[slot] == 0, State = states[slot]
             };
             return true;
         }
 
         private static int[] ReadGarmentOptions(ChaControl character, string kind) {
-            List<int> states = new List<int>();
-            if (character == null || character.fileStatus == null ||
-                character.fileStatus.clothesState == null ||
-                !GarmentVisibility.IsSupported(kind)) return states.ToArray();
-            WardrobeGarmentIdentity.Binding binding =
-                ResolveGarmentBinding(character, kind);
-            int controlSlot = binding.StateSlot;
-            if (controlSlot < 0 ||
-                controlSlot >= character.fileStatus.clothesState.Length)
-                return states.ToArray();
-            for (int state = 0; state < 4; state++)
-                if (character.IsClothesStateType(controlSlot, (byte)state))
-                    states.Add(state);
-            // When a modded wardrobe temporarily lacks its normal state
-            // dictionary, show the current value without inventing writes.
-            if (states.Count == 0) {
-                int current = character.fileStatus.clothesState[controlSlot];
-                if (current >= 0 && current <= 3)
-                    states.Add(current);
-            }
-            return states.ToArray();
+            GarmentVisibility current;
+            if (!TryReadGarment(character, kind, out current))
+                return new int[0];
+            int slot = (int)(ChaFileDefine.ClothesKind)Enum.Parse(
+                typeof(ChaFileDefine.ClothesKind), kind);
+            List<int> valid = new List<int>();
+            for (int i = 0; i <= 3; i++)
+                if (character.IsClothesStateType(slot, (byte)i))
+                    valid.Add(i);
+            if (valid.Count == 0) valid.Add(current.State);
+            return valid.ToArray();
         }
 
         private static bool SetMatchingGarment(ChaControl character,
@@ -1007,20 +927,18 @@ namespace ClothingControl {
             GarmentVisibility current;
             if (entry == null ||
                 !TryReadGarment(character, entry.Kind, out current) ||
-                !entry.Matches(current.Kind, current.Item)) return false;
-            WardrobeGarmentIdentity.Binding binding =
-                ResolveGarmentBinding(character, entry.Kind);
-            int targetSlot = binding.StateSlot;
+                !entry.Matches(current.Kind, current.Item))
+                return false;
+            int slot = (int)(ChaFileDefine.ClothesKind)Enum.Parse(
+                typeof(ChaFileDefine.ClothesKind), entry.Kind);
             int requested = entry.State >= 0 ?
                 entry.State : (entry.Visible ? 0 : 3);
-            if (targetSlot < 0 || requested < 0 || requested > 3 ||
-                !character.IsClothesStateType(targetSlot, (byte)requested))
+            if (requested < 0 || requested > 3 ||
+                !character.IsClothesStateType(slot, (byte)requested))
                 return false;
             if (current.State == requested) return true;
-            // Delegate every link, animation and coupled state update to
-            // the ORIGINAL game function (not a synthetic state table).
-            character.SetClothesState(targetSlot, (byte)requested, true);
-            return character.fileStatus.clothesState[targetSlot] == requested;
+            character.SetClothesState(slot, (byte)requested, true);
+            return character.fileStatus.clothesState[slot] == requested;
         }
 
         private static Toggle[] ShoeToggles(ChaControl character) {
@@ -1046,6 +964,14 @@ namespace ClothingControl {
             return ReadShoeMode(character) == value;
         }
 
+        private static bool HSceneCoordinateIdle() {
+            HSceneProc active = ActiveHScene();
+            if (active == null || active.flags == null) return true;
+            string animation = active.flags.nowAnimStateName ?? string.Empty;
+            return animation.EndsWith("_Idle", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(animation, "Idle", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool ChangeCoordinate(ChaControl character, int index) {
             if (index < 0 || index >= CoordinateCount(character)) return false;
             if (Coordinate(character) == index) return true;
@@ -1057,7 +983,10 @@ namespace ClothingControl {
                 maker.customCtrl.ddCoordinate.value = index;
                 return true;
             }
-            if (!IsStudio() || IsHScene()) return false;
+            // Only the selected, idle Free H character may reload their
+            // coordinate. Never reload in the middle of native playback.
+            if (!IsStudio() && !(IsHScene() && HSceneCoordinateIdle()))
+                return false;
             character.ChangeCoordinateTypeAndReload((ChaFileDefine.CoordinateType)index);
             return true;
         }
