@@ -117,16 +117,15 @@ namespace HSControl
             bool canDrive = autoAllowed && motion.Step(Time.deltaTime,
                 hmode, state, flags.rely,
                 flags.gaugeMale, flags.gaugeFemale, config);
-            // Original KK_HCtrl drives native Aibu using both speed and
-            // HFlag.FemaleGaugeUp. Previously we only updated speed (and only
-            // for manual override), so the visible gauge stayed frozen.
-            // The scene-local driver yields to either active manual hand.
+            // HandCtrl owns native Aibu contact, body-part clicks and gauge.
+            // HSControl only assists speed while an actual native hand
+            // already holds a valid Aibu motion; no artificial DragStart or
+            // FemaleGaugeUp is allowed (both caused restart/twitch).
             if (HSControlActionRules.ShouldTickAutoCaress(
                     autoAllowed, canDrive, aibu.Running, hmode, state) &&
                 (config.Mode != 0 || config.ManualOverride)) {
-                // Motion.Step starts from Idle; the real Aibu animation
-                // leaves Idle immediately. Continue the owned segment
-                // rather than calling FinishDrag and DragStart each frame.
+                // Native M_Loop continues uninterrupted, while a click or
+                // body-part switch is never commandeered by this plugin.
                 aibu.Tick(scene, flags, motion.Current, Time.deltaTime);
                 if (aibu.TakeCompleted() && autoFemaleFinish.Value) {
                     bool entered = HSControlNativeActions.TryStartAibuFemaleFinish(scene);

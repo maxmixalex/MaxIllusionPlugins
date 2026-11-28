@@ -62,3 +62,8 @@ dotnet run --project tests/HSControl.Regression/HSControl.Regression.csproj -c R
 ```
 
 Output: `bin/Release/HSControl/KK_HSControl.dll`, with the same-build `MaximumUI.dll` alongside. The independent regression host checks the motion scheduler, mode guards, clamps, manual override, gauge linkage and legacy config parsing. MaximumUI tests/preview exporter run the **actual production View** with anonymous fixture data.
+
+
+## Native Aibu input ownership revision
+
+HSControl no longer synthesizes HandCtrl.action, actionUseItem, HFlag.DragStart/FinishDrag, or gauge increments. It only adjusts speed during an already-active native Aibu interaction. This avoids forcibly locking the original body-part selector and removes the synthetic hand-motion restarts; the game's own gauge remains authoritative. Native finishing can still trigger once at the real gauge threshold. Verify with actual H scenes and different input devices.

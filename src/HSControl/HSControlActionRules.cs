@@ -34,9 +34,9 @@ namespace HSControl
                     state == "S_Idle");
         }
 
-        // A native Aibu drag leaves Idle as soon as animation starts.
-        // Only Idle can acquire; an already-owned drag may continue in
-        // Aibu animations, but terminal/finish animations must release.
+        // The game owns drag acquisition and release. The speed assistant
+        // follows the native Aibu playback without synthesizing new drag
+        // transitions. Terminal states still stop the assistant.
         internal static bool IsAutoCaressContinuationState(int nativeMode, string state) {
             return nativeMode == 0 && !string.IsNullOrEmpty(state) &&
                 state.IndexOf("Orgasm", StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -46,8 +46,9 @@ namespace HSControl
 
         internal static bool ShouldTickAutoCaress(bool armed, bool speedDriving,
             bool ownsInteraction, int nativeMode, string state) {
-            return armed && (speedDriving || ownsInteraction) &&
-                IsAutoCaressContinuationState(nativeMode, state);
+            // Even when the speed motion scheduler last ran on Idle,
+            // an already-running native Aibu continues through M_Loop.
+            return armed && IsAutoCaressContinuationState(nativeMode, state);
         }
 
         internal static bool CanStageGauge(int mode, bool hasAnimation, bool nativeClickPending) {
