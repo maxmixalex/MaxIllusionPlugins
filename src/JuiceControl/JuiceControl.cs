@@ -24,7 +24,7 @@ namespace JuiceControl {
     [BepInPlugin(GUID, "JuiceControl", Version)]
     public partial class JuiceControl : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.JuiceControl";
-        public const string Version = "0.2.7";
+        public const string Version = "0.2.8";
 
         private const string DefaultPresetFileName = GUID + ".presets.xml";
         private const int SiruMaxLevel = 3;
@@ -74,7 +74,25 @@ namespace JuiceControl {
             Instance = this;
 
             Enabled = Config.Bind("General", "Enabled", true, new ConfigDescription("Enable the manual skin effect editor.", null, new ConfigurationManagerAttributes { Order = 10 }));
-            ToggleMenu = Config.Bind("General", "Show menu", new KeyboardShortcut(KeyCode.Alpha0), new ConfigDescription("Hotkey used to open the editor.", null, new ConfigurationManagerAttributes { Order = 9 }));
+            // Additional Skin Effects v2.1.2 binds its destructive
+            // "Clear all effects in H scene" action to Alpha0 by default.
+            // The original JuiceControl used the SAME unmodified key to
+            // show its panel, so pressing 0 cleared all Ex overlays.
+            // Ctrl+Shift+J uses a different primary key (J), not merely a
+            // modifier on Alpha0: SkinEffects may check GetKeyDown(Alpha0).
+            KeyboardShortcut safeMenuKey = new KeyboardShortcut(
+                KeyCode.J, KeyCode.LeftControl, KeyCode.LeftShift);
+            ToggleMenu = Config.Bind("General", "Show menu", safeMenuKey,
+                new ConfigDescription("Open the JuiceControl editor. Default Ctrl+Shift+J; avoids SkinEffects' destructive Alpha0 clear-all key.",
+                    null, new ConfigurationManagerAttributes { Order = 9 }));
+            // Migrate the previously shipped single-key default exactly;
+            // do not change any unrelated custom binding.
+            if (ToggleMenu.Value.Equals(new KeyboardShortcut(KeyCode.Alpha0))) {
+                ToggleMenu.Value = safeMenuKey;
+                Logger.LogWarning("JuiceControl's previous Alpha0 shortcut conflicts with " +
+                    "SkinEffects: Clear all effects in H scene = Alpha0. Migrated the " +
+                    "menu shortcut to Ctrl+Shift+J to avoid clearing Ex overlays.");
+            }
             PresetFileName = Config.Bind("Presets", "Preset XML file", DefaultPresetFileName, new ConfigDescription("Preset XML path. Relative paths are resolved under BepInEx/config.", null, new ConfigurationManagerAttributes { Order = 1 }));
             SkinEffectsIntegrationStatus = Config.Bind("Integration", "SkinEffects", "未检测", new ConfigDescription("Current SkinEffects integration status.", null, new ConfigurationManagerAttributes { Order = 0, ReadOnly = true }));
             DebugLogging = Config.Bind("Debug", "Logging", false, new ConfigDescription("Enable verbose logging.", null, new ConfigurationManagerAttributes { IsAdvanced = true }));

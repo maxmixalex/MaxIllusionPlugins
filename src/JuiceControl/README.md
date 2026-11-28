@@ -23,3 +23,17 @@ dotnet build src/JuiceControl/JuiceControl.csproj -c Release
 输出：`bin/Release/JuiceControl/KK_JuiceControl.dll`。安装时同时提供本次构建的 `MaximumUI.dll` 和 `MaxIllusionPlugins.Common.dll`；不需要安装 Gallery。现有 BepInEx 配置和 XML 格式保留。
 
 实际生产 View 会链接进 MaximumUI 的回归宿主，验证原布局与文字、增减/循环/锁定、命令分发、角色 / 场景预设选择、XML 失败时禁止写入、命名模态和虚拟列表。预览执行生产布局与绘制，覆盖默认、空场景、XML 错误、命名窗口、下拉框及全部滚动位置。逐项对照见 [业务 UI 复刻记录](../../docs/UI-Parity-2026-10-24.md)。SkinEffects 的不同安装版本可能存在成员差异，可从配置与日志检查；真实字体、输入和皮肤效果仍需在对应游戏场景验证。
+
+## 0.2.8 — Fix Ex overlays being cleared by the panel hotkey
+
+**Verified against the installed user configuration**: `Marco.SkinEffects.cfg` includes
+`Clear all effects in H scene = Alpha0` while `MaxMixAlex.JuiceControl.cfg`
+had `Show menu = Alpha0`. The same zero key both opened our editor
+and invoked SkinEffects' destructive clear-all. This was a **keyboard shortcut
+collision, not a MaximumUI render/state-sync bug**.
+
+JuiceControl now defaults to **Ctrl+Shift+J**. Existing saved single-key
+`Alpha0` bindings are automatically migrated (and persisted) on startup;
+other customized shortcuts are retained. Do not reassign either plugin to
+the same destructive key. Readback and SkinEffects state setters were not
+changed by this fix.
