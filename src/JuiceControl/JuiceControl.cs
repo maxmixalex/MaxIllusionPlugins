@@ -24,7 +24,7 @@ namespace JuiceControl {
     [BepInPlugin(GUID, "JuiceControl", Version)]
     public partial class JuiceControl : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.JuiceControl";
-        public const string Version = "0.2.8";
+        public const string Version = "0.2.9";
 
         private const string DefaultPresetFileName = GUID + ".presets.xml";
         private const int SiruMaxLevel = 3;
@@ -85,14 +85,11 @@ namespace JuiceControl {
             ToggleMenu = Config.Bind("General", "Show menu", safeMenuKey,
                 new ConfigDescription("Open the JuiceControl editor. Default Ctrl+Shift+J; avoids SkinEffects' destructive Alpha0 clear-all key.",
                     null, new ConfigurationManagerAttributes { Order = 9 }));
-            // Migrate the previously shipped single-key default exactly;
-            // do not change any unrelated custom binding.
-            if (ToggleMenu.Value.Equals(new KeyboardShortcut(KeyCode.Alpha0))) {
-                ToggleMenu.Value = safeMenuKey;
-                Logger.LogWarning("JuiceControl's previous Alpha0 shortcut conflicts with " +
-                    "SkinEffects: Clear all effects in H scene = Alpha0. Migrated the " +
-                    "menu shortcut to Ctrl+Shift+J to avoid clearing Ex overlays.");
-            }
+            // KeyboardShortcut.Equals did not migrate the user's actual
+            // saved "Show menu = Alpha0" even in v0.2.8. Inspect MainKey,
+            // including Ctrl+0: SkinEffects checks the same main key, and
+            // will run its destructive action regardless of our modifiers.
+            MigrateUnsafeMenuShortcut(safeMenuKey);
             PresetFileName = Config.Bind("Presets", "Preset XML file", DefaultPresetFileName, new ConfigDescription("Preset XML path. Relative paths are resolved under BepInEx/config.", null, new ConfigurationManagerAttributes { Order = 1 }));
             SkinEffectsIntegrationStatus = Config.Bind("Integration", "SkinEffects", "未检测", new ConfigDescription("Current SkinEffects integration status.", null, new ConfigurationManagerAttributes { Order = 0, ReadOnly = true }));
             DebugLogging = Config.Bind("Debug", "Logging", false, new ConfigDescription("Enable verbose logging.", null, new ConfigurationManagerAttributes { IsAdvanced = true }));
@@ -100,6 +97,18 @@ namespace JuiceControl {
             PresetFileName.SettingChanged += OnPresetFileChanged;
             LoadPresets();
             RefreshIntegrations(true);
+        }
+
+        private void MigrateUnsafeMenuShortcut(KeyboardShortcut fallback) {
+            if (ToggleMenu == null ||
+                ToggleMenu.Value.MainKey != KeyCode.Alpha0) return;
+            ToggleMenu.Value = fallback;
+            // Persist immediately. A later BepInEx/ConfigurationManager
+            // config flush must not restore the conflicting Alpha0 key.
+            Config.Save();
+            Logger.LogWarning("JuiceControl Alpha0 key conflicted with " +
+                "SkinEffects' Clear all effects. Changed editor key to " +
+                "Ctrl+Shift+J and saved the config file.");
         }
 
         private void OnDestroy() {
@@ -129,6 +138,11 @@ namespace JuiceControl {
         }
 
         private void Update() {
+            // Also guard live ConfigurationManager key rebinding: an
+            // Alpha0 reassignment must not reactivate the clear-all bug.
+            if (ToggleMenu != null && ToggleMenu.Value.MainKey == KeyCode.Alpha0)
+                MigrateUnsafeMenuShortcut(new KeyboardShortcut(
+                    KeyCode.J, KeyCode.LeftControl, KeyCode.LeftShift));
             if (Enabled.Value && !MaximumUI.MaximumUIRuntime.IsAnyTextFieldFocused &&
                 !MaximumUI.MaximumUIRuntime.IsModalOpen && ToggleMenu.Value.IsDown()) {
                 showWindow = !showWindow;

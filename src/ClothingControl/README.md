@@ -52,3 +52,8 @@ dotnet build src/ClothingControl/ClothingControl.csproj -c Release
 - Omit missing garment slots instead of drawing `未装备` placeholders. The garment editor no longer remaps top state to a synthetic bottom/bra/underwear row. Actual accessories, including modded clothing, are edited in the accessory tab; coupled native garment states remain owned by `ChaControl.SetClothesState`.
 - The coordinate dropdown remains selectable in Free H; whole-outfit reload is gated to a native idle animation to avoid invalidating a running motion.
 - Accessory search trailing debounce reduced from 300ms to 90ms.
+
+
+## 0.5.11 — fixed clothing categories
+
+All nine native clothing categories remain in the view regardless of installed clothing. An empty native category displays the observed wear state in a disabled cycle: no synthetic "unequipped" state, no disappearing row, and no artificial top/bottom or accessory-clothing mapping. Genuine garment changes still use the game's own SetClothesState.

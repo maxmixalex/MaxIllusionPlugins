@@ -37,3 +37,8 @@ JuiceControl now defaults to **Ctrl+Shift+J**. Existing saved single-key
 other customized shortcuts are retained. Do not reassign either plugin to
 the same destructive key. Readback and SkinEffects state setters were not
 changed by this fix.
+
+
+## 0.2.9 — persistent SkinEffects shortcut collision fix
+
+The user's installed `MaxMixAlex.JuiceControl.cfg` was **still set to Alpha0** after v0.2.8 despite that version's migration check. SkinEffects uses Alpha0 for destructive `Clear all effects in H scene`. We now detect the actual main key (not KeyboardShortcut.Equals), migrate any Alpha0 binding to Ctrl+Shift+J, explicitly persist Config.Save(), and prevent live rebinding to Alpha0 from causing the collision again. No SkinEffects values are written by merely opening or closing the editor.

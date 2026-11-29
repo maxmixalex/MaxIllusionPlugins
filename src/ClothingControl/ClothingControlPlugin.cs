@@ -26,7 +26,7 @@ namespace ClothingControl {
     [BepInPlugin(GUID, "ClothingControl", Version)]
     public sealed class ClothingControlPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.ClothingControl";
-        public const string Version = "0.5.10";
+        public const string Version = "0.5.11";
         private const string MountId = GUID + ".window";
         private static readonly string[] CoordinateNames = {
             "学生服（校内）", "学生服（放学）", "体操服", "泳装", "社团", "私服", "睡衣"
@@ -799,22 +799,31 @@ namespace ClothingControl {
                     GarmentVisibility entry;
                     bool present = TryReadGarment(character, kind, out entry);
                     int[] states = present ? ReadGarmentOptions(character, kind) : new int[0];
-                    // Match ClothingStateMenu: list only independently
-                    // equipped native clothing slots. Imported clothes in
-                    // accessory slots are handled by the Accessories tab.
-                    // Native SetClothesState handles its own link flags.
-                    if (!present) continue;
+                    // The nine native clothing categories are fixed UI
+                    // slots, NOT nine mutually exclusive inventory items.
+                    // An empty slot must remain visible, without inventing
+                    // an extra "unequipped" state or synthetic link mapping.
+                    // The native fileStatus provides the displayed state;
+                    // actual edits remain guarded by native capabilities.
+                    int displayedState = present ? entry.State : 0;
+                    if (!present && character.fileStatus != null &&
+                        character.fileStatus.clothesState != null &&
+                        i < character.fileStatus.clothesState.Length) {
+                        int observed = character.fileStatus.clothesState[i];
+                        if (observed >= 0 && observed <= 3)
+                            displayedState = observed;
+                    }
+                    if (states.Length == 0) states = new[] { displayedState };
                     WardrobeRow row = new WardrobeRow {
-                        Slot = i, Item = entry.Item,
+                        Slot = i, Item = present ? entry.Item : 0,
                         Label = GarmentLabels[i],
-                        Visible = entry.Visible,
-                        State = entry.State,
+                        Visible = displayedState == 0,
+                        State = displayedState,
                         AllowedStates = states
                     };
-                    if (states.Length > 1) {
-                        // Capture an immutable per-row identity. Never let
-                        // missing/unsupported lower-garment slots silently
-                        // disappear from the panel.
+                    if (present && states.Length > 1) {
+                        // Only the actual native garment slot accepts edits.
+                        // Empty slots remain visible as disabled state cycles.
                         string selectedKind = entry.Kind;
                         int selectedItem = entry.Item;
                         int[] allowed = (int[])states.Clone();

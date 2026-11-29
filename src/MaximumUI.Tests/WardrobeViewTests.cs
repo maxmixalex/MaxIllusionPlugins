@@ -201,19 +201,26 @@ namespace MaximumUI.Tests {
         }
 
         private static void LinkedOnePieceBottomRemainsOperable() {
-            // User-selected ClothingStateMenu parity: a missing native
-            // garment is absent, not a synthetic linked/unequipped row.
+            // Nine constant categories remain visible even when a part is
+            // missing. The native "wear/partial/remove" states do not
+            // acquire a fourth inventory/unequipped state.
             WardrobeViewModel model = Create();
             model.Page = 0;
             model.Garments.Add(new WardrobeRow {
                 Slot = 0, Label = "上衣", Item = 120, State = 0,
                 AllowedStates = new[] {0, 1, 3}, ChangeState = delegate { }
             });
+            model.Garments.Add(new WardrobeRow {
+                Slot = 1, Label = "下装", Item = 0, State = 0,
+                AllowedStates = new[] {0}
+            });
             Widget widget = new WardrobeView { Model = model }.Build(null);
-            Require(Find(widget, "garment-not-equipped-1") == null &&
-                    Find(widget, "garment-1") == null &&
-                    Find(widget, "garment-state-0-current") is Button,
-                "Only independently equipped native garment rows appear");
+            Require(Find(widget, "garment-1") != null &&
+                    Find(widget, "garment-state-1-current") is Button &&
+                    !Find(widget, "garment-state-1-current").Enabled &&
+                    Find(widget, "garment-not-equipped-1") == null &&
+                    Find(widget, "garment-state-0-current").Enabled,
+                "Empty native garment category stays visible without an unequipped state");
             Require(Find(widget, "wardrobe-wear-all") != null &&
                     Find(widget, "wardrobe-hide-all") != null,
                 "Native all-wear and all-hide remain available");
