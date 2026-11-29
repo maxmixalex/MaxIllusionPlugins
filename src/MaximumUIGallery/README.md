@@ -1,6 +1,6 @@
-# MaximumUI Gallery
+# MaximumUI Gallery 0.5.1
 
-MaximumUI 0.5.0 的独立控件工作台，默认使用 **Metro Light**。以 Windows 10 MDL2 的排版、方形控件、蓝色强调、平面导航与清晰状态反馈为基础。Gallery 是可选的开发示例，不是四个业务编辑器的运行依赖。
+MaximumUI 的独立控件工作台，默认使用 **Metro Light**。以 Windows 10 MDL2 的排版、方形控件、蓝色强调、平面导航与清晰状态反馈为基础。Gallery 是可选的开发示例，不是四个业务编辑器的运行依赖。
 
 ## 页面与功能
 
@@ -51,3 +51,7 @@ Widget window = view.Build(new BuildContext());
 渲染工具进一步覆盖主题、尺寸、字号、横纵滚动分片和控件反馈，生成可浏览索引、绘制预览与检查报告。内建列表、主题编辑器和日志使用真实滚动偏移；滚动条悬停/按下样式也参与导出。严格检查包含最终 PNG 右边框，防止轨道再次遮挡列表边框。具体命令和输出见 [MaximumUI.Preview](../../tests/MaximumUI.Preview/README.md)。
 
 模拟渲染检查布局、字体度量、绘制命令、控件覆盖和状态，不等同于 Unity 游戏截图。原生图片资源仅在游戏运行时提供；无 Unity 的导出保持真实空图像状态。中文输入法、鼠标捕获、游戏快捷键及最终帧耗时仍需实机检查。
+
+## 0.5.1 Gallery shortcut
+
+Gallery is now opened with **Insert** by default; this single physical key was shown unused in the provided KeybindAtlas screenshot. The old saved default **F10** is upgraded to Insert **once**, because the user explicitly requested separating Gallery from KeybindAtlas (F10). A custom non-F10 binding is never changed; after the one-time migration a user can freely choose any binding, even F10, without a future forced rewrite. This is a version migration, **not** automatic conflict management. KeybindAtlas still owns F10 by default.

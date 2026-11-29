@@ -11,14 +11,29 @@ namespace MaximumUIGallery {
     [BepInPlugin(GUID, "MaximumUI Gallery", Version)]
     public sealed class MaximumUIGalleryPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.MaximumUIGallery";
-        public const string Version = "0.5.0";
+        public const string Version = "0.5.1";
 
         private const string MountId = GUID + ".main";
         private ConfigEntry<KeyboardShortcut> shortcut;
         private GalleryView view;
 
         private void Awake() {
-            shortcut = Config.Bind("General", "Show gallery", new KeyboardShortcut(KeyCode.F10), "Show or hide the MaximumUI Gallery.");
+            // Gallery is a developer sample; Insert is free in the
+            // observed KeybindAtlas map and avoids the default F10 atlas key.
+            // This version migration was explicitly requested by the user.
+            shortcut = Config.Bind("General", "Show gallery", new KeyboardShortcut(KeyCode.Insert),
+                "Open the optional UI Gallery (default Insert).");
+            ConfigEntry<bool> migrated = Config.Bind("General", "Moved old Gallery F10 binding to Insert",
+                false, "One-time upgrade of the old default F10; custom bindings are preserved.");
+            if (!migrated.Value) {
+                if (shortcut.Value.MainKey == KeyCode.F10 &&
+                    shortcut.Value.Modifiers.Length == 0) {
+                    shortcut.Value = new KeyboardShortcut(KeyCode.Insert);
+                    Logger.LogInfo("Gallery: migrated former F10 default to Insert.");
+                }
+                migrated.Value = true;
+                Config.Save();
+            }
             bool show = Config.Bind("General", "Show on startup", false, "Open the optional Gallery when the plugin starts.").Value;
             view = new GalleryView { ShortcutText = shortcut.Value.ToString() };
             shortcut.SettingChanged += OnShortcutChanged;
@@ -100,7 +115,7 @@ namespace MaximumUIGallery {
     }
 
     internal sealed class GalleryView : StatefulView<GalleryState> {
-        public string ShortcutText = "F10";
+        public string ShortcutText = "Insert";
         private float nextMetricsRefresh;
         private MaximumTheme ownedTheme;
         private ThemeTokens activePalette = ThemePalettes.MetroLight();
