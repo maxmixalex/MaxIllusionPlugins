@@ -74,6 +74,7 @@ namespace KeybindAtlas {
         private readonly Dictionary<int, KeyShape> locations =
             new Dictionary<int, KeyShape>();
         private readonly Dictionary<int, int> counts = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> onlineCounts = new Dictionary<int, int>();
         private readonly Dictionary<int, AtlasRisk> riskByKey =
             new Dictionary<int, AtlasRisk>();
         private List<AtlasBinding> focused = new List<AtlasBinding>();
@@ -197,6 +198,7 @@ namespace KeybindAtlas {
             if (object.ReferenceEquals(previousModel, m)) return;
             previousModel = m;
             counts.Clear();
+            onlineCounts.Clear();
             riskByKey.Clear();
             keyTooltips.Clear();
             focused = m.Visible();
@@ -210,6 +212,11 @@ namespace KeybindAtlas {
                 if (a.Main <= 0) continue;
                 int count; counts.TryGetValue(a.Main, out count);
                 counts[a.Main] = count + 1;
+                if (a.IsLoaded) {
+                    int online;
+                    onlineCounts.TryGetValue(a.Main, out online);
+                    onlineCounts[a.Main] = online + 1;
+                }
             }
             foreach (AtlasBinding a in m.Entries) {
                 if (a.Main <= 0) continue;
@@ -230,6 +237,11 @@ namespace KeybindAtlas {
         private int Count(int main) {
             int result;
             return counts.TryGetValue(main, out result) ? result : 0;
+        }
+
+        private bool HasLoaded(int main) {
+            int count;
+            return onlineCounts.TryGetValue(main, out count) && count > 0;
         }
 
         private AtlasRisk Risk(int main) {
@@ -285,6 +297,7 @@ namespace KeybindAtlas {
                 (!m.Editing && m.SelectedKey == shape.Code);
             AtlasRisk risk = Risk(shape.Code);
             Color color = n == 0 ? Empty :
+                !HasLoaded(shape.Code) ? C(52, 59, 72) :
                 risk == AtlasRisk.Exact ? Conflict :
                 risk == AtlasRisk.PossibleOverlap ? Amber : Blue;
             if (!highlighted && focused.Count > 0 &&
@@ -294,7 +307,9 @@ namespace KeybindAtlas {
             Rect r = shape.Rect;
             Fill(new Rect(r.x+1f, r.y+3f, r.width, r.height), C(5, 8, 14));
             Fill(r, color);
-            Outline(r, selected ? White : C(83, 98, 116), selected ? 2f : 1f);
+            Outline(r, selected ? White :
+                n > 0 && !HasLoaded(shape.Code) ? Amber :
+                C(83, 98, 116), selected ? 2f : 1f);
             string label = Name(shape.Name);
             if (n > 1) label += " ×" + n;
             else if (n == 1) label += " •";
@@ -548,7 +563,7 @@ namespace KeybindAtlas {
             DrawPill(new Rect(270,681,18,18),"",Conflict);
             Caption(new Rect(294,679,100,23),"重复绑定",mutedLabel);
             DrawPill(new Rect(399,681,18,18),"",Amber);
-            Caption(new Rect(422,679,130,23),"可能冲突",mutedLabel);
+            Caption(new Rect(422,679,130,23),"可能冲突／仅配置",mutedLabel);
             string currentTip = GUI.tooltip;
             Caption(new Rect(555,679,690,23),
                 Cut(string.IsNullOrEmpty(currentTip) ? m.Status :
