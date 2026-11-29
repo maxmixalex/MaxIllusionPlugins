@@ -21,6 +21,7 @@ namespace MaximumUI.Tests {
                 ActorNames = new[] { "1. Alice", "2. Bob" }, SelectedActorIndex = 0,
                 ActiveParticles = 4, ChangeEnabled = delegate { },
                 ChangeFace = delegate { }, ChangeBody = delegate { },
+                ChangeAnal = delegate { },
                 ChangeMilk = delegate { },
                 ChangeSpecial = delegate { }, ChangeCollision = delegate { },
                 ChangeMaximum = delegate { }, ChangePreviewChannel = delegate { },
@@ -120,6 +121,9 @@ namespace MaximumUI.Tests {
             Check(Find<Label>(tree, "lovejuice-how-to") != null &&
                 Find<Label>(tree, "lovejuice-body-condition") != null &&
                 Find<Label>(tree, "lovejuice-intimate-condition") != null &&
+                Find<Label>(tree, "lovejuice-anal-condition") != null &&
+                Find<Checkbox>(tree, "lovejuice-anal") != null &&
+                Find<Label>(tree, "lovejuice-source-explanation") != null &&
                 Find<Label>(tree, "lovejuice-pre-condition") != null,
                 "Default panel explains exact body/intimate/pre-fluid trigger sources");
             Foldout advanced = Find<Foldout>(tree, "lovejuice-advanced");

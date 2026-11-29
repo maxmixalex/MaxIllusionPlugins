@@ -99,12 +99,12 @@ internal static class PluginPreviewScenes {
 
     private static PreviewScene LoveJuicePanel() {
         var model = new LoveJuiceViewModel {
-            Version = "0.4.1", Enabled = true, HasScene = true,
+            Version = "0.4.2", Enabled = true, HasScene = true,
             ActorCount = 2, ActiveParticles = 8, MaximumParticles = 48,
             ActorNames = new[] { "示例角色 A", "示例角色 B" },
             SelectedActorIndex = 0, Face = true, SalivaAnytime = true,
             ExperimentalSpheres = false, Body = true,
-            Intimate = true, MalePre = false, Milk = false,
+            Intimate = true, Anal = true, MalePre = false, Milk = false,
             Special = false, Collision = true,
             Interval = .44f, Gravity = 8f, Damping = 1f,
             Lifetime = 1.6f, Scale = .045f, LaunchSpeed = .24f,
@@ -116,6 +116,7 @@ internal static class PluginPreviewScenes {
             ChangeExperimentalSpheres = delegate { },
             InspectStudio = delegate { },
             ChangeBody = delegate { }, ChangeIntimate = delegate { },
+            ChangeAnal = delegate { },
             ChangeMalePre = delegate { }, ChangeMilk = delegate { },
             ChangeSpecial = delegate { },
             ChangeCollision = delegate { }, ChangeMaximum = delegate { },
@@ -131,13 +132,14 @@ internal static class PluginPreviewScenes {
             .Build(new BuildContext());
         return new PreviewScene {
             Slug = "lovejuice-control-preview",
-            Title = "LoveJuice 0.4.1",
+            Title = "LoveJuice 0.4.2",
             Source = "LoveJuice.LoveJuiceView.Build",
             Detail = "Production panel showing exact automatic triggers and collapsed advanced settings",
             Widget = window, StateId = "default",
             RequiredKeys = new[] { "lovejuice-enabled", "lovejuice-scroll",
                 "lovejuice-how-to", "lovejuice-face", "lovejuice-saliva-anytime",
-                "lovejuice-intimate-condition", "lovejuice-advanced",
+                "lovejuice-intimate-condition", "lovejuice-anal-condition",
+                "lovejuice-source-explanation", "lovejuice-advanced",
                 "lovejuice-body", "lovejuice-preview-channel" }
         };
     }

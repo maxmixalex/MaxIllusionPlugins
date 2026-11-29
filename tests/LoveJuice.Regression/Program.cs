@@ -73,6 +73,13 @@ internal static class Program {
         changed = events.Observe(255, 255, 255, 255);
         Check(changed.Face == 3 && changed.Body == 3 && changed.Special == 3 && changed.Intimate == 3,
             "Large level jumps are capped to protect the global particle budget.");
+        LiquidLevelEvents analEvents = new LiquidLevelEvents();
+        analEvents.Observe(0, 0, 0, 2, 0);
+        LiquidLevelBursts analStart = analEvents.Observe(0, 0, 0, 2, 2);
+        Check(analStart.Anal == 2 && analStart.Intimate == 0,
+            "Anal source has its own bounded burst on activation");
+        Check(analEvents.Observe(0, 0, 0, 2, 0).Anal == 0,
+            "Anal source stops without an exit burst");
         events.Reset();
         changed = events.Observe(1, 2, 3, 4);
         Check(changed.Face == 0 && changed.Body == 0 && changed.Special == 0,
@@ -113,6 +120,15 @@ internal static class Program {
                 "p_koi_syu_LiquidSiru_00_00", "Real Studio viscous-liquid item");
             Check(StudioLiquidCatalog.Prefab(LoveJuiceChannel.Intimate) ==
                 "p_koi_syu_LiquidSiru_00_00", "Independent pelvis source reuses Studio viscous-liquid asset");
+            Check(StudioLiquidCatalog.Prefab(LoveJuiceChannel.AnalFluid) ==
+                "p_koi_syu_LiquidSiru_00_00",
+                "Anal source shares the genuine Studio viscous-liquid asset");
+            Check(LiquidSourceTriggers.AnalFluidLevel(1, true, true, 3) == 3 &&
+                  LiquidSourceTriggers.AnalFluidLevel(1, false, true, 3) == 0 &&
+                  LiquidSourceTriggers.AnalFluidLevel(1, true, false, 3) == 0 &&
+                  LiquidSourceTriggers.AnalFluidLevel(0, true, true, 3) == 0 &&
+                  LiquidSourceTriggers.AnalFluidLevel(1, true, true, 0) == 0,
+                "Anal source needs actual heroine anal-loop and positive wetness");
             Check(StudioLiquidCatalog.Prefab(LoveJuiceChannel.MalePre) ==
                 "p_koi_syu_LiquidWater_00_00", "Male pre-fluid reuses native transparent Studio water asset");
             Check(LiquidSourceTriggers.KissAnimationSignal("A_Kiss_Loop", false) &&
