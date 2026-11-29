@@ -80,6 +80,9 @@ namespace KeybindAtlas {
         private GUIStyle mainLabel, mutedLabel, centeredLabel, tinyLabel,
             headingLabel, textInput, titleLabel;
         private bool extraPage, pluginMenu, stylesReady;
+        private int calloutPage;
+        private string calloutScope = "";
+        private readonly Dictionary<int,string> keyTooltips = new Dictionary<int,string>();
         private int pluginPage, bindingPage, previousSelectionKey = -1;
         private AtlasViewModel previousModel;
         private int[][] emptyMatrix = new int[0][];
@@ -195,7 +198,14 @@ namespace KeybindAtlas {
             previousModel = m;
             counts.Clear();
             riskByKey.Clear();
+            keyTooltips.Clear();
             focused = m.Visible();
+            string newScope = m.Search + "|" + m.Plugin + "|" +
+                m.Filter + "|" + extraPage;
+            if (newScope != calloutScope) {
+                calloutScope = newScope;
+                calloutPage = 0;
+            }
             foreach (AtlasBinding a in m.Entries) {
                 if (a.Main <= 0) continue;
                 int count; counts.TryGetValue(a.Main, out count);
@@ -203,6 +213,13 @@ namespace KeybindAtlas {
             }
             foreach (AtlasBinding a in m.Entries) {
                 if (a.Main <= 0) continue;
+                string priorTooltip;
+                keyTooltips.TryGetValue(a.Main, out priorTooltip);
+                if (string.IsNullOrEmpty(priorTooltip))
+                    keyTooltips[a.Main] = a.PluginName + " · " + a.Action;
+                else if (priorTooltip.Length < 138)
+                    keyTooltips[a.Main] = priorTooltip + " | " +
+                        a.PluginName + " · " + a.Action;
                 AtlasRisk worst = AtlasRules.MaximumRisk(m.Entries, a);
                 AtlasRisk prior;
                 riskByKey.TryGetValue(a.Main, out prior);
@@ -282,8 +299,10 @@ namespace KeybindAtlas {
             if (n > 1) label += " ×" + n;
             else if (n == 1) label += " •";
             GUI.Label(r, label, label.Length > 7 ? tinyLabel : centeredLabel);
-            if (GUI.Button(r, GUIContent.none, Bare) && m.SelectKey != null)
-                m.SelectKey(shape.Code);
+            string tooltip;
+            keyTooltips.TryGetValue(shape.Code, out tooltip);
+            if (GUI.Button(r, new GUIContent("", tooltip ?? "未绑定"), Bare) &&
+                m.SelectKey != null) m.SelectKey(shape.Code);
         }
 
         private static bool IsMapped(List<KeyShape> list, int key, out Rect rect) {
@@ -305,22 +324,21 @@ namespace KeybindAtlas {
             foreach (KeyShape shape in keys) DrawKey(shape, m);
         }
 
-        private List<AtlasBinding> CalloutBindings(AtlasViewModel m) {
-            var chosen = new List<AtlasBinding>();
-            var observed = new HashSet<string>();
+        private List<AtlasBinding> CalloutBindings(AtlasViewModel m,
+            out int total) {
+            var matches = new List<AtlasBinding>();
             List<KeyShape> keys = extraPage ? extraKeys : mainKeys;
-            // Prioritize the selected physical key, then the selected
-            // plugin/search. Eight callouts max: labels must never overlap.
             foreach (AtlasBinding b in focused)
-                if (b.Main == m.SelectedKey && b.Main > 0 &&
-                    observed.Add(b.Id) && IsMappedCode(keys,b.Main)) chosen.Add(b);
-            foreach (AtlasBinding b in focused) {
-                if (chosen.Count >= 8) break;
-                if (b.Main <= 0 || !IsMappedCode(keys, b.Main) ||
-                    !observed.Add(b.Id)) continue;
-                chosen.Add(b);
-            }
-            return chosen;
+                if (b.Main > 0 && IsMappedCode(keys,b.Main))
+                    matches.Add(b);
+            total = matches.Count;
+            calloutPage = Mathf.Clamp(calloutPage, 0,
+                Math.Max(0, (total - 1) / 8));
+            int start = calloutPage * 8;
+            var page = new List<AtlasBinding>();
+            for (int i = start; i < total && page.Count < 8; i++)
+                page.Add(matches[i]);
+            return page;
         }
 
         private static bool IsMappedCode(List<KeyShape> keys, int code) {
@@ -329,7 +347,8 @@ namespace KeybindAtlas {
         }
 
         private void DrawCallouts(AtlasViewModel m) {
-            List<AtlasBinding> bindings = CalloutBindings(m);
+            int total;
+            List<AtlasBinding> bindings = CalloutBindings(m, out total);
             List<KeyShape> keys = extraPage ? extraKeys : mainKeys;
             for (int i = 0; i < bindings.Count; i++) {
                 AtlasBinding b = bindings[i];
@@ -361,11 +380,16 @@ namespace KeybindAtlas {
                 if (GUI.Button(card, GUIContent.none, Bare) &&
                     m.SelectBinding != null) m.SelectBinding(b.Id);
             }
-            if (focused.Count > bindings.Count)
-                Caption(new Rect(43,620,820,21),
-                    "展示 " + bindings.Count + " 条连接线 / 共 " +
-                    focused.Count + " 个匹配项。按插件筛选，可查看更准确的映射。",
+            if (total > bindings.Count) {
+                Caption(new Rect(43,627,545,22),
+                    "地图第 " + (calloutPage + 1) + " / " +
+                    ((total + 7) / 8) + " 页 · 其余绑定也能点击键帽查看。",
                     mutedLabel);
+                if (Click(new Rect(631,624,102,29), "上一组", Pane2) &&
+                    calloutPage > 0) calloutPage--;
+                if (Click(new Rect(741,624,102,29), "下一组", Pane2) &&
+                    (calloutPage + 1) * 8 < total) calloutPage++;
+            }
         }
 
         private void DrawPill(Rect r, string name, Color color) {
@@ -525,8 +549,10 @@ namespace KeybindAtlas {
             Caption(new Rect(294,679,100,23),"重复绑定",mutedLabel);
             DrawPill(new Rect(399,681,18,18),"",Amber);
             Caption(new Rect(422,679,130,23),"可能冲突",mutedLabel);
+            string currentTip = GUI.tooltip;
             Caption(new Rect(555,679,690,23),
-                Cut(m.Status,84),mutedLabel);
+                Cut(string.IsNullOrEmpty(currentTip) ? m.Status :
+                    "悬停：" + currentTip, 85),mutedLabel);
         }
 
         internal void Paint() {

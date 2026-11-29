@@ -20,7 +20,11 @@ namespace KeybindAtlas {
         internal List<AtlasBinding> Visible() {
             var items = new List<AtlasBinding>();
             foreach (AtlasBinding b in Entries) {
-                if (!AtlasRules.Search(b, Search) ||
+                bool matches = AtlasRules.Search(b, Search) ||
+                    (!string.IsNullOrEmpty(Search) &&
+                     AtlasScanner.Shortcut(b).IndexOf(Search,
+                         StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!matches ||
                     (Plugin.Length > 0 && b.PluginName != Plugin)) continue;
                 AtlasRisk risk = AtlasRules.MaximumRisk(Entries, b);
                 if (Filter == 1 && risk != AtlasRisk.Exact) continue;
