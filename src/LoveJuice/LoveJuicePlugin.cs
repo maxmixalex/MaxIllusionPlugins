@@ -20,7 +20,7 @@ namespace LoveJuice {
     public sealed class LoveJuicePlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.LoveJuice";
         public const string Name = "LoveJuice";
-        public const string Version = "0.4.1";
+        public const string Version = "0.4.2";
 
         private static readonly FieldInfo FemaleField = typeof(HSceneProc).GetField("lstFemale",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -30,7 +30,7 @@ namespace LoveJuice {
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static LoveJuicePlugin instance;
 
-        private ConfigEntry<bool> masterEnabled, face, salivaAnytime, body, intimate, malePre, milk, special, collision, experimentalSpheres;
+        private ConfigEntry<bool> masterEnabled, face, salivaAnytime, body, intimate, anal, malePre, milk, special, collision, experimentalSpheres;
         private ConfigEntry<int> maxActive, previewChannel;
         private ConfigEntry<float> interval, gravity, drag, lifetime, scale, launchSpeed, milkThreshold, malePreThreshold;
         private ConfigEntry<KeyboardShortcut> preview, panelShortcut;
@@ -52,12 +52,12 @@ namespace LoveJuice {
 
         private sealed class Actor {
             internal ChaControl Character;
-            internal Transform Mouth, Torso, Pelvis, ChestLeft, ChestRight, Alternate;
+            internal Transform Mouth, Torso, Pelvis, Anus, ChestLeft, ChestRight, Alternate;
             internal Transform TrackedTop, TrackedHeadRoot, TrackedBodyRoot;
             internal int LastBoneProbe;
             internal bool ChestLeftIsFallback, ChestRightIsFallback;
-            internal float FaceTime, BodyTime, IntimateTime, MalePreTime, MilkTime, SpecialTime;
-            internal int FaceLevel, BodyLevel, IntimateLevel, SpecialLevel;
+            internal float FaceTime, BodyTime, IntimateTime, AnalTime, MalePreTime, MilkTime, SpecialTime;
+            internal int FaceLevel, BodyLevel, IntimateLevel, AnalLevel, SpecialLevel;
             internal readonly LiquidLevelEvents LevelChanges = new LiquidLevelEvents();
         }
 
@@ -77,6 +77,7 @@ namespace LoveJuice {
                 case "Face": return face;
                 case "Body": return body;
                 case "Intimate": return intimate;
+                case "Anal": return anal;
                 case "MalePre": return malePre;
                 case "Milk": return milk;
                 case "Special": return special;
@@ -121,7 +122,7 @@ namespace LoveJuice {
                 new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl),
                 "Ctrl+F9 toggles the LoveJuice window; F9 emits the selected preview.");
             previewChannel = Config.Bind("General", "Preview channel", 0,
-                "Select a Free H preview channel: 0 water, 1 mouth, 2 body, 4 milk, 5 special, 6 intimate, 7 male pre-fluid. Legacy channel 3 is reserved.");
+                "Preview liquid type for Free H: 0 water, 1 mouth, 2 body, 4 milk, 5 special, 6 intimate, 7 pre-fluid, 8 anal.");
             face = Config.Bind("Sources", "Saliva strings", true,
                 "Enable native 3-D mouth droplets (the obsolete strand mesh is not used). Kisses are not the sole trigger.");
             salivaAnytime = Config.Bind("Sources", "Saliva strings outside kissing", true,
@@ -129,7 +130,9 @@ namespace LoveJuice {
             body = Config.Bind("Sources", "Body drips", true,
                 "Read current body overlay / optional SkinEffects levels, including JuiceControl changes.");
             intimate = Config.Bind("Sources", "Intimate fluid drips", true,
-                "Use optional SkinEffects PussyJuiceBody readback to emit native Studio droplets near the female pelvis.");
+                "Use SkinEffects PussyJuiceBody wetness for female intimate fluid during non-anal scenes.");
+            anal = Config.Bind("Sources", "Anal fluid drips", true,
+                "Native anal-loop plus positive SkinEffects PussyJuiceBody level; emit only if a genuine anal-opening bone is found.");
             malePre = Config.Bind("Sources", "Male pre-fluid drips", false,
                 "Opt-in viscous glans-tip droplets in active Free H loops: primary male gauge, or marked FemboyMode heroine's female gauge.");
             malePreThreshold = Config.Bind("Sources", "Male pre-fluid gauge threshold", 45f,
@@ -213,6 +216,9 @@ namespace LoveJuice {
             // anatomically valid liquid outlets. Skip rather than spawn
             // from the wrong body part if the expected tip is unavailable.
             actor.Pelvis = Bone(cha, "cf_J_Kokan", "cf_J_Kokan_00");
+            // Never substitute a hip or buttock joint for the anal outlet.
+            actor.Anus = Bone(cha, "cf_J_Ana", "cf_J_Ana00",
+                "cf_J_Anus", "cf_J_Anal", "cf_J_Anal_00");
             actor.ChestLeft = left;
             actor.ChestRight = right;
             actor.ChestLeftIsFallback = leftTip == null;
@@ -231,6 +237,7 @@ namespace LoveJuice {
                 !ReferenceEquals(actor.TrackedBodyRoot, BodyRoot(cha));
             bool unresolved = ReferenceEquals(actor.Mouth, actor.TrackedHeadRoot) ||
                 actor.Alternate == null || actor.Pelvis == null ||
+                actor.Anus == null ||
                 actor.ChestLeftIsFallback || actor.ChestRightIsFallback;
             if (rigChanged || unresolved && Time.frameCount - actor.LastBoneProbe >= 180)
                 RebindActorBones(actor);
@@ -276,12 +283,15 @@ namespace LoveJuice {
             // Every channel now shares the same real 3-D native Metaball
             // renderer. In particular, mouth drops are NOT a custom strand.
             if (kind == LoveJuiceChannel.Shower) return false;
-            if (kind == LoveJuiceChannel.Intimate && actor.Character.sex != 1) return false;
+            if ((kind == LoveJuiceChannel.Intimate ||
+                kind == LoveJuiceChannel.AnalFluid) &&
+                actor.Character.sex != 1) return false;
             if (kind == LoveJuiceChannel.MalePre && actor.Character.sex != 0 &&
                 !(actor.Character.sex == 1 && integrations.IsMarked(actor.Character)))
                 return false;
             Transform source = kind == LoveJuiceChannel.Saliva ? actor.Mouth :
                 kind == LoveJuiceChannel.Intimate ? actor.Pelvis :
+                kind == LoveJuiceChannel.AnalFluid ? actor.Anus :
                 kind == LoveJuiceChannel.MalePre ? actor.Alternate :
                 kind == LoveJuiceChannel.Milk ? (n % 2 == 0 ? actor.ChestLeft : actor.ChestRight) :
                 kind == LoveJuiceChannel.Special && actor.Alternate != null ? actor.Alternate : actor.Torso;
@@ -291,6 +301,7 @@ namespace LoveJuice {
             Vector3 local = kind == LoveJuiceChannel.Saliva ?
                 new Vector3(0f, -.008f, .018f) :
                 kind == LoveJuiceChannel.Intimate ? new Vector3(0f, -.012f, .010f) :
+                kind == LoveJuiceChannel.AnalFluid ? Vector3.zero :
                 kind == LoveJuiceChannel.MalePre ? Vector3.zero :
                 kind == LoveJuiceChannel.Milk ?
                     (leftChest ? actor.ChestLeftIsFallback : actor.ChestRightIsFallback)
@@ -396,26 +407,43 @@ namespace LoveJuice {
 
         private void UpdateLevels(Actor actor) {
             ChaControl cha = actor.Character;
-            int fromFace = cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruKao);
-            int fromBody = Math.Max(cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruFrontUp),
-                cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruFrontDown));
-            actor.FaceLevel = Math.Max(fromFace, Math.Max(0, SkinLevel(cha, "DroolFace", "SalivaFace")));
+            // Facial cum is not saliva. Mouth readback must come from
+            // actual SkinEffects drool/saliva levels (or live kiss/oral cues).
+            actor.FaceLevel = Math.Max(0, SkinLevel(cha, "DroolFace", "SalivaFace"));
+            int fromBody = Math.Max(
+                Math.Max(cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruFrontUp),
+                    cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruFrontDown)),
+                Math.Max(cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruBackUp),
+                    cha.GetSiruFlags(ChaFileDefine.SiruParts.SiruBackDown)));
             actor.BodyLevel = Math.Max(fromBody, Math.Max(0, SkinLevel(cha, "WetBody")));
             // The installed legacy SkinEffects exposes this separately from
             // sweat; body overlays must not trigger the intimate source.
             actor.IntimateLevel = cha.sex == 1 ? Math.Max(0, SkinLevel(cha, "PussyJuiceBody")) : 0;
+            bool activeLoop = scene != null && scene.flags != null &&
+                (scene.flags.nowAnimStateName ?? string.Empty).IndexOf(
+                    "Loop", StringComparison.OrdinalIgnoreCase) >= 0;
+            actor.AnalLevel = LiquidSourceTriggers.AnalFluidLevel(
+                cha.sex, scene != null && scene.flags != null &&
+                scene.flags.isAnalPlay, activeLoop, actor.IntimateLevel);
             actor.SpecialLevel = special.Value && integrations.IsMarked(cha) ? actor.BodyLevel : 0;
 
             LiquidLevelBursts bursts = actor.LevelChanges.Observe(
-                actor.FaceLevel, actor.BodyLevel, actor.SpecialLevel, actor.IntimateLevel);
+                actor.FaceLevel, actor.BodyLevel, actor.SpecialLevel,
+                actor.IntimateLevel, actor.AnalLevel);
             // Match the currently selected effect sources; one readback rise
             // produces a bounded native burst before the periodic drips.
-            if (face.Value) for (int i = 0; i < bursts.Face; i++)
-                EmitFrom(actor, LoveJuiceChannel.Saliva, i);
+            if (face.Value && salivaAnytime.Value && cha.sex == 1)
+                for (int i = 0; i < bursts.Face; i++)
+                    EmitFrom(actor, LoveJuiceChannel.Saliva, i);
             if (body.Value) for (int i = 0; i < bursts.Body; i++)
                 EmitFrom(actor, LoveJuiceChannel.Body, i);
-            if (intimate.Value) for (int i = 0; i < bursts.Intimate; i++)
-                EmitFrom(actor, LoveJuiceChannel.Intimate, i);
+            if (intimate.Value && (scene == null || scene.flags == null ||
+                !scene.flags.isAnalPlay))
+                for (int i = 0; i < bursts.Intimate; i++)
+                    EmitFrom(actor, LoveJuiceChannel.Intimate, i);
+            if (anal.Value)
+                for (int i = 0; i < bursts.Anal; i++)
+                    EmitFrom(actor, LoveJuiceChannel.AnalFluid, i);
             if (special.Value) for (int i = 0; i < bursts.Special; i++)
                 EmitFrom(actor, LoveJuiceChannel.Special, i);
         }
@@ -451,7 +479,8 @@ namespace LoveJuice {
             int mode = (int)scene.flags.mode;
             bool oralScene = mode == 1 || mode == 6 || mode == 8;
             foreach (Actor actor in actors.Values) {
-                if (actor.Character == null || actor.Mouth == null) continue;
+                if (actor.Character == null || actor.Character.sex != 1 ||
+                    actor.Mouth == null) continue;
                 bool enabled = LiquidSourceTriggers.SalivaActive(
                     nativeKiss, oralScene, actor.FaceLevel > 0,
                     explicitPreview, salivaAnytime.Value);
@@ -502,8 +531,13 @@ namespace LoveJuice {
                 ? Mathf.Clamp(Mathf.RoundToInt(scene.flags.gaugeFemale / 33f), 1, 3) : 0;
             foreach (Actor actor in actors.Values) {
                 if (body.Value) TickSource(actor, LoveJuiceChannel.Body, actor.BodyLevel, ref actor.BodyTime, dt);
-                if (intimate.Value && actor.Character.sex == 1)
-                    TickSource(actor, LoveJuiceChannel.Intimate, actor.IntimateLevel, ref actor.IntimateTime, dt);
+                if (intimate.Value && actor.Character.sex == 1 &&
+                    !scene.flags.isAnalPlay)
+                    TickSource(actor, LoveJuiceChannel.Intimate, actor.IntimateLevel,
+                        ref actor.IntimateTime, dt);
+                if (anal.Value && actor.Character.sex == 1)
+                    TickSource(actor, LoveJuiceChannel.AnalFluid, actor.AnalLevel,
+                        ref actor.AnalTime, dt);
                 if (malePre.Value) {
                     bool marked = actor.Character.sex == 1 &&
                         integrations.IsMarked(actor.Character);
@@ -583,10 +617,38 @@ namespace LoveJuice {
                 scene.flags.isFreeH && !scene.isEnd;
             bool nativeObject = sceneReady && scene.objMetaball != null;
             string nativeSummary = !sceneReady
-                ? "原生物理源：无 H 场景"
-                : !nativeObject
-                    ? "原生物理源：此场景未检测到 Metaball 容器；滴落不可用"
-                    : "原生物理源：场景容器已发现；能否发射需看当前动作/预制体";
+                ? "液滴引擎：仅自由 H 可用"
+                : !nativeObject ? "液滴引擎：未找到原生 Metaball 容器"
+                    : "液滴引擎：已检测到原生 Metaball 容器";
+            bool analPlay = sceneReady && scene.flags.isAnalPlay;
+            int sex = selected == null || selected.Character == null ?
+                -1 : selected.Character.sex;
+            int faceLevel = selected == null ? 0 : selected.FaceLevel;
+            bool kissing = sceneReady && LiquidSourceTriggers.KissAnimationSignal(
+                scene.flags.nowAnimStateName,
+                scene.flags.click == HFlag.ClickKind.mouth);
+            int nativeMode = sceneReady ? (int)scene.flags.mode : -1;
+            bool oral = nativeMode == 1 || nativeMode == 6 || nativeMode == 8;
+            bool mouthReady = face.Value && sex == 1 &&
+                LiquidSourceTriggers.SalivaActive(kissing, oral,
+                    faceLevel > 0, false, salivaAnytime.Value);
+            string sourceInfo = selected == null
+                ? "选择角色后查看实际触发条件和滴落位置。"
+                : "口部：" + (mouthReady ? "符合" : "等待") +
+                    "（接吻；或开启扩展时口部动作/[Ex]口水 " + faceLevel +
+                    "），嘴部骨骼\n" +
+                  "身体：" + (body.Value && selected.BodyLevel > 0 ? "符合" : "等待") +
+                    "（原生身体沾液或[Ex]湿身 " + selected.BodyLevel +
+                    "），躯干\n" +
+                  "爱液：" + (intimate.Value && !analPlay &&
+                    selected.IntimateLevel > 0 ? "符合" : "等待") +
+                    "（[Ex]爱液 " + selected.IntimateLevel +
+                    "，非肛交），阴部骨骼\n" +
+                  "肛门爱液：" + (anal.Value && selected.AnalLevel > 0 &&
+                    selected.Anus != null ? "符合" : "等待") +
+                    "（肛交循环动作＋[Ex]爱液 " + selected.AnalLevel +
+                    "），肛门骨骼" +
+                    (selected.Anus == null ? "（未找到）" : "");
             int token = panelRevision;
             Func<bool> live = () => panelVisible && panelRevision == token;
             LoveJuiceViewModel m = new LoveJuiceViewModel {
@@ -603,12 +665,18 @@ namespace LoveJuice {
                     selected.Character == null ||
                     selected.Character.sex != 1 ? -1 :
                     selected.IntimateLevel,
+                SelectedAnalLevel = selected == null ||
+                    selected.Character == null ||
+                    selected.Character.sex != 1 ? -1 :
+                    selected.AnalLevel,
+                SourceExplanation = sourceInfo,
                 Status = panelStatus, Integration = integrations.HasSkinEffects
                     ? "SkinEffects：已连接（仅读取状态）。"
                     : "SkinEffects：未连接，使用游戏自身状态。",
                 Face = face.Value, SalivaAnytime = salivaAnytime.Value,
                 ExperimentalSpheres = experimentalSpheres.Value,
-                Body = body.Value, Intimate = intimate.Value, MalePre = malePre.Value, Milk = milk.Value,
+                Body = body.Value, Intimate = intimate.Value, Anal = anal.Value,
+                MalePre = malePre.Value, Milk = milk.Value,
                 Special = special.Value, Collision = collision.Value,
                 MaximumParticles = maxActive.Value, PreviewChannel = previewChannel.Value,
                 Interval = interval.Value, Gravity = gravity.Value, Damping = drag.Value,
@@ -632,6 +700,7 @@ namespace LoveJuice {
             } };
             m.ChangeBody = value => { if (live()) { body.Value = value; RefreshPanel(); } };
             m.ChangeIntimate = value => { if (live()) { intimate.Value = value; RefreshPanel(); } };
+            m.ChangeAnal = value => { if (live()) { anal.Value = value; RefreshPanel(); } };
             m.ChangeMalePre = value => { if (live()) { malePre.Value = value; RefreshPanel(); } };
             m.ChangeMilk = value => { if (live()) { milk.Value = value; RefreshPanel(); } };
             m.ChangeSpecial = value => { if (live()) { special.Value = value; RefreshPanel(); } };
@@ -645,7 +714,8 @@ namespace LoveJuice {
             m.ChangeMilkThreshold = value => { if (live()) { milkThreshold.Value = DropletPhysics.Clamp(value, 0f, 100f); RefreshPanel(); } };
             m.ChangeMalePreThreshold = value => { if (live()) { malePreThreshold.Value = DropletPhysics.Clamp(value, 0f, 100f); RefreshPanel(); } };
             m.ChangeMaximum = value => { if (live()) { maxActive.Value = Mathf.Clamp(value, 1, 128); RefreshPanel(); } };
-            m.ChangePreviewChannel = value => { if (live() && value >= 0 && value <= 7) { previewChannel.Value = value; RefreshPanel(); } };
+            m.ChangePreviewChannel = value => { if (live() && value >= 0 &&
+                value <= 8 && value != 3) { previewChannel.Value = value; RefreshPanel(); } };
             m.SelectActor = value => {
                 if (!live() || scene == null || scene.flags == null || scene.isEnd) return;
                 if (roster.Select(value)) {

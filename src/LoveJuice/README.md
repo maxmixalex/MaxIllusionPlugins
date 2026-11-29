@@ -50,3 +50,10 @@ This README describes the **implemented current behavior**, not a claim that all
 - Slower, more viscous defaults: 0.44s base source interval, lower launch, narrower spread, increased native drag, and 0.10s paired-drop interval. Existing saved config remains authoritative.
 - The marked FemboyMode heroine now shares the male-pre-fluid proxy using the actual female gauge. The emission needs the discovered **cm_J_dan109_00** tip; unmarked females never emit that channel.
 - Intimate fluid requires the Kokan bone, and milk prefers nipple/end bones with bust-bone fallback. Never fall back to the pelvis/torso/root or shaft base and falsely claim anatomical alignment.
+
+
+## 0.4.2 — anal fluid and understandable sources
+
+Adds a distinct anal-fluid source (channel 8) and toggle. Actual anal-play loop plus positive SkinEffects PussyJuiceBody level are required for periodic emission; it uses the genuine viscous Studio asset and a named anal-opening bone. It is a source-specific proxy, not an independent native anal-lubrication readback. Missing bones are never replaced with arbitrary hip/buttock locations.
+
+Mouth is triggered by kissing, or (when enabled) oral scene or SkinEffects DroolFace/SalivaFace. Facial semen flags do not trigger saliva. Body is triggered by front/back native Siru flags or SkinEffects WetBody. Live conditions and emitter locations are shown explicitly in the UI; the old ambiguous “来源” test selector is renamed “测试类型”.
