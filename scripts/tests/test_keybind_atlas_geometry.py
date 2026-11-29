@@ -61,6 +61,10 @@ class KeybindAtlasMaximumUITests(unittest.TestCase):
         self.assertIn("m.DraftMask < 0", VIEW)
         self.assertIn("原样保留", VIEW)
         self.assertIn("atlas-details-scroll", VIEW)
+        self.assertIn("keyboard.Layout.ExpandWidth = false", VIEW)
+        self.assertIn("details.Layout.ExpandWidth = false", VIEW)
+        self.assertIn("detail.Layout.ExpandWidth = false", VIEW)
+        self.assertNotIn("完整列表请切换至", VIEW)
         self.assertIn("filtered.Contains(selected)", VIEW)
 
     def test_koikatsu_context_and_real_view_previews(self):

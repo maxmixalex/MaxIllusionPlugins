@@ -238,9 +238,14 @@ namespace KeybindAtlas {
                     }.ExpandWidth()
                 }.ExpandHeight().ExpandWidth();
             }
+            // VStack/ScrollView constructors mark their roots as expanding.
+            // Clear that flag for the fixed-width split, or HStack divides
+            // the space roughly 50/50 and clips the physical keyboard.
+            keyboard.Layout.ExpandWidth = false;
+            details.Layout.ExpandWidth = false;
             return new HStack(10f, "atlas-main-content") {
-                keyboard.Width(592f).ExpandHeight(),
-                details.MinWidth(240f).ExpandWidth().ExpandHeight()
+                keyboard.Width(590f).ExpandHeight(),
+                details.Width(265f).ExpandHeight()
             }.ExpandHeight().ExpandWidth();
         }
 
@@ -252,9 +257,12 @@ namespace KeybindAtlas {
                     BuildDetailPanel(m, filtered, keys).MinHeight(220f).ExpandWidth()
                 }.ExpandWidth()
             }.ExpandHeight().ExpandWidth();
+            Widget list = BuildResults(m, filtered);
+            Widget detail = BuildDetailPanel(m, filtered, keys);
+            detail.Layout.ExpandWidth = false;
             return new HStack(10f, "atlas-list-content") {
-                BuildResults(m, filtered).ExpandWidth().ExpandHeight(),
-                BuildDetailPanel(m, filtered, keys).Width(280f).ExpandHeight()
+                list.ExpandWidth().ExpandHeight(),
+                detail.Width(265f).ExpandHeight()
             }.ExpandHeight().ExpandWidth();
         }
 
@@ -272,10 +280,7 @@ namespace KeybindAtlas {
                 BuildKeyboard(m, keys),
                 new Label("蓝色：已绑定   红色：重复配置   灰色：未绑定") {
                     Role = LabelRole.Caption
-                }.Height(24f).ExpandWidth(),
-                new Label("点击键帽查看对应操作。完整列表请切换至「绑定列表」。") {
-                    Role = LabelRole.Muted, WordWrap = true
-                }.Height(52f).ExpandWidth()
+                }.Height(24f).ExpandWidth()
             }.ExpandHeight().ExpandWidth();
         }
 
