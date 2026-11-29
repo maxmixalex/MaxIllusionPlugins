@@ -1,83 +1,72 @@
-"""Guard the visual atlas's measured layout from the 0.1.0 overflow regression."""
+"""Prevent KeybindAtlas from silently replacing MaximumUI with custom Unity OnGUI."""
 from pathlib import Path
 import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-CODE = (ROOT / "src/KeybindAtlas/AtlasOverlayUI.cs").read_text(encoding="utf-8")
+VIEW_PATH = ROOT / "src/KeybindAtlas/AtlasMaximumUIView.cs"
+PLUGIN_PATH = ROOT / "src/KeybindAtlas/KeybindAtlasPlugin.cs"
+VIEW = VIEW_PATH.read_text(encoding="utf-8")
+PLUGIN = PLUGIN_PATH.read_text(encoding="utf-8")
 
 
-def rows(name):
-    start = CODE.index(f"private static readonly string[][] {name}")
-    end = CODE.index("};", start)
-    snippet = CODE[start:end]
-    return [re.findall(r'"([^"]+)"', row)
-            for row in re.findall(r"new\[\]\s*\{([^{}]+)\}", snippet, re.S)]
+class KeybindAtlasMaximumUITests(unittest.TestCase):
+    def test_all_controls_belong_to_maximumui(self):
+        self.assertIn("class AtlasMaximumUIView : View", VIEW)
+        for typename in (
+            "Window", "HStack", "VStack", "ScrollView", "VirtualList",
+            "SearchBox", "ComboBox", "Button", "Label"
+        ):
+            self.assertRegex(VIEW, r"new\s+" + typename + r"(?:<[^>]+>)?\s*\(")
+        self.assertNotIn("GUI.Button(", VIEW)
+        self.assertNotIn("GUI.Label(", VIEW)
+        self.assertNotIn("GUI.TextField(", VIEW)
+        self.assertNotIn("GUI.DrawTexture(", VIEW)
+        self.assertNotIn("GUI.matrix", VIEW)
+        self.assertFalse((ROOT / "src/KeybindAtlas/AtlasOverlayUI.cs").exists())
 
+    def test_maximumui_owns_lifecycle_and_input(self):
+        self.assertIn("MaximumUIRuntime.Mount(MountId, view", PLUGIN)
+        self.assertIn("MaximumUIRuntime.SetVisible(MountId, true)", PLUGIN)
+        self.assertIn("MaximumUIRuntime.SetVisible(MountId, false)", PLUGIN)
+        self.assertIn("MaximumUIRuntime.MarkDirty(view)", PLUGIN)
+        self.assertIn("MaximumUIRuntime.Unmount(MountId)", PLUGIN)
+        self.assertNotIn("void OnGUI(", PLUGIN)
+        self.assertNotIn("AtlasOverlayUI", PLUGIN)
 
-class KeybindAtlasGeometryTests(unittest.TestCase):
-    def test_main_keycaps_do_not_overflow_or_overlap_detail_rail(self):
-        main = rows("MainRows")
-        self.assertEqual(len(main), 6)
-        self.assertGreaterEqual(sum(map(len, main)), 65)
-        right_edge = 27 + 850
-        left = 41
-        unit = 45
-        gap = 4
-        for row in main:
-            x = left
-            for item in row:
-                name, *w = item.split(":")
-                width = float(w[0]) * unit if w else unit
-                self.assertGreaterEqual(width, 45, name)
-                self.assertLessEqual(x + width, right_edge - 10,
-                                     f"key '{name}' would run into the detail rail")
-                x += width + gap
+    def test_native_keyboard_geometry_has_safe_width(self):
+        self.assertIn("new ScrollView(\"atlas-keyboard-scroll\")", VIEW)
+        self.assertIn("board.Width(KeyboardWidth)", VIEW)
+        unit = float(re.search(r"KeyUnit\s*=\s*(\d+)f", VIEW).group(1))
+        gap = float(re.search(r"KeyGap\s*=\s*(\d+)f", VIEW).group(1))
+        width = float(re.search(r"KeyboardWidth\s*=\s*(\d+)f", VIEW).group(1))
+        for row_source in ("MainRows", "ExtraRows"):
+            start = VIEW.index(f"private static readonly string[][] {row_source}")
+            end = VIEW.index("};", start)
+            snippet = VIEW[start:end]
+            rows = re.findall(r"new\[\]\s*\{([^{}]+)\}", snippet, re.S)
+            self.assertGreaterEqual(len(rows), 5)
+            for row in rows:
+                keys = re.findall(r'"([^"]+)"', row)
+                self.assertTrue(keys)
+                total = sum((float(key.rsplit(":", 1)[1])
+                             if ":" in key else 1.0) * unit for key in keys)
+                total += (len(keys) - 1) * gap
+                self.assertLessEqual(total, width,
+                                     f"{row_source}: {keys!r} exceed viewport")
 
-    def test_labeled_callouts_live_outside_keyboard_and_sidebar(self):
-        self.assertIn("Rect(43f + column * 207f,", CODE)
-        self.assertIn("top ? 121f : 549f, 195f, 53f", CODE)
-        top_bottom = 121 + 53
-        keyboard_top = 200
-        keyboard_bottom = 200 + 326
-        lower_top = 549
-        last_label_right = 43 + 3 * 207 + 195
-        sidebar_left = 900
-        self.assertLess(top_bottom, keyboard_top)
-        self.assertGreater(lower_top, keyboard_bottom)
-        self.assertLess(last_label_right, sidebar_left)
+    def test_explicit_save_and_modifier_preservation(self):
+        self.assertIn("m.Apply", VIEW)
+        self.assertIn("m.Cancel", VIEW)
+        self.assertIn("m.DraftMask < 0", VIEW)
+        self.assertIn("原样保留", VIEW)
+        self.assertIn("atlas-details-scroll", VIEW)
+        self.assertIn("filtered.Contains(selected)", VIEW)
 
-    def test_main_view_is_visual_not_an_unbounded_virtual_list(self):
-        self.assertIn('GUI.matrix=Matrix4x4.TRS', CODE)
-        self.assertIn("DrawCallouts(m);", CODE)
-        self.assertIn("new GUIContent", CODE)
-        self.assertNotIn("new VirtualList", CODE)
-        self.assertIn("calloutPage * 8", CODE)
-
-    def test_repaint_does_not_allocate_one_tooltip_and_closure_per_key(self):
-        self.assertIn("focusedKeys.Contains(shape.Code)", CODE)
-        self.assertIn("keyContents.TryGetValue(shape.Code", CODE)
-        self.assertIn("private void CacheKey(KeyShape key)", CODE)
-        self.assertIn("calloutMatches[start + i]", CODE)
-        self.assertNotIn("focused.Exists(", CODE)
-        self.assertNotIn('new GUIContent("", tooltip ??', CODE)
-        self.assertNotIn("CalloutBindings(", CODE)
-
-    def test_filtered_sidebar_and_unknown_modifiers_are_safe(self):
-        self.assertIn("List<AtlasBinding> matching = sidebarMatches;", CODE)
-        self.assertIn("!matching.Contains(bsel)", CODE)
-        self.assertIn('m.DraftMask < 0', CODE)
-        self.assertIn('"保留原有特殊修饰键"', CODE)
-        self.assertIn('m.ChangeMask(0)', CODE)
-
-    def test_gallery_moves_only_old_default_f10(self):
-        gallery = (ROOT / "src/MaximumUIGallery/MaximumUIGalleryPlugin.cs").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('new KeyboardShortcut(KeyCode.Insert)', gallery)
-        self.assertIn('shortcut.Value.MainKey == KeyCode.F10', gallery)
-        self.assertIn('Moved old Gallery F10 binding to Insert', gallery)
-        self.assertIn("Config.Save();", gallery)
+    def test_gallery_retains_user_requested_insert_default(self):
+        gallery = (ROOT / "src/MaximumUIGallery/MaximumUIGalleryPlugin.cs").read_text(encoding="utf-8")
+        self.assertIn("new KeyboardShortcut(KeyCode.Insert)", gallery)
+        self.assertIn("shortcut.Value.MainKey == KeyCode.F10", gallery)
 
 
 if __name__ == "__main__":

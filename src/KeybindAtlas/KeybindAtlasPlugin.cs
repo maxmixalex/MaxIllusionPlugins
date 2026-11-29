@@ -5,17 +5,18 @@ using BepInEx.Configuration;
 using MaximumUI;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyFileVersion("0.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.3.0.0")]
 
 namespace KeybindAtlas {
     [BepInPlugin(GUID, "KeybindAtlas", Version)]
     public sealed class KeybindAtlasPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.KeybindAtlas";
-        public const string Version = "0.2.1";
+        public const string Version = "0.3.0";
 
 
+        private const string MountId = GUID + ".main";
         private ConfigEntry<KeyboardShortcut> toggle;
-        private AtlasOverlayUI overlay;
+        private AtlasMaximumUIView view;
         private readonly List<AtlasBinding> entries = new List<AtlasBinding>();
         private float nextScan;
         private bool visible, editing;
@@ -30,6 +31,14 @@ namespace KeybindAtlas {
                 new KeyboardShortcut(KeyCode.F10),
                 "F10 opens the visual keymap. Conflicts are shown, never auto-fixed.");
             status = "F10 打开按键总览；发现冲突也不会自动修改任何键位。";
+            view = new AtlasMaximumUIView();
+            MaximumUIRuntime.EnsureHost();
+            MaximumUIRuntime.Mount(MountId, view, new MountOptions {
+                Visible = false,
+                BuildEveryFrame = false,
+                SortOrder = 850,
+                Theme = MaximumTheme.MetroLight
+            });
         }
 
         private void Update() {
@@ -42,7 +51,6 @@ namespace KeybindAtlas {
                 return;
             }
             if (toggle != null && toggle.Value.IsDown() &&
-                (overlay == null || !overlay.TextEditing) &&
                 !MaximumUIRuntime.IsAnyTextFieldFocused &&
                 !MaximumUIRuntime.IsModalOpen) {
                 if (visible) Close();
@@ -52,38 +60,24 @@ namespace KeybindAtlas {
         }
 
         private void Open() {
-            if (overlay == null) overlay = new AtlasOverlayUI();
             visible = true;
             Scan();
-        }
-
-        // The keyboard is a true diagram, not 80+ overflowing MaximumUI
-        // Button widgets inside a narrow HStack. Draw a centered full-screen
-        // overlay without modifying MaximumUI internals or its SDK.
-        private void OnGUI() {
-            if (!visible || overlay == null) return;
-            try {
-                overlay.Paint();
-            } catch (Exception error) {
-                Logger.LogError("KeybindAtlas renderer failed: " + error);
-                Close();
-            }
+            MaximumUIRuntime.SetVisible(MountId, true);
+            MaximumUIRuntime.Focus(MountId);
         }
 
         private void Close() {
             visible = false;
             editing = false;
+            MaximumUIRuntime.SetVisible(MountId, false);
         }
 
-        private void ReleaseOverlay() {
+        private void OnDisable() { Close(); }
+
+        private void OnDestroy() {
             Close();
-            if (overlay != null) overlay.Dispose();
-            overlay = null;
+            MaximumUIRuntime.Unmount(MountId);
         }
-
-        private void OnDisable() { ReleaseOverlay(); }
-
-        private void OnDestroy() { ReleaseOverlay(); }
 
         private void Scan() {
             nextScan = Time.unscaledTime + 4f;
@@ -180,7 +174,7 @@ namespace KeybindAtlas {
         }
 
         private void Refresh() {
-            if (!visible || overlay == null) return;
+            if (!visible || view == null) return;
             var model = new AtlasViewModel {
                 Entries = new List<AtlasBinding>(entries),
                 Search = search, Plugin = plugin, SelectedId = selectedId,
@@ -215,7 +209,8 @@ namespace KeybindAtlas {
             model.ChangeSearch = s => { search = s ?? ""; Refresh(); };
             model.ChangePlugin = s => { plugin = s ?? ""; Refresh(); };
             model.ChangeFilter = value => { filter = value; Refresh(); };
-            overlay.Model = model;
+            view.Model = model;
+            MaximumUIRuntime.MarkDirty(view);
         }
     }
 }

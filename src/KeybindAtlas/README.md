@@ -1,38 +1,32 @@
-# KeybindAtlas 0.2.1
+# KeybindAtlas 0.3.0
 
-A full-screen visual keyboard and shortcut inspection overlay for Koikatsu/BepInEx 5. The plugin continues to ship with MaximumUI 0.5.3 but draws the keyboard itself in Unity IMGUI instead of squeezing approximately 80 native MaximumUI button widgets into a half-width scroll pane. The shared MaximumUI SDK and its performance optimizations remain untouched.
+KeybindAtlas is a **native MaximumUI plugin** for Koikatsu / BepInEx 5. The entire interactive window is now constructed from MaximumUI `Window`, `HStack`, `VStack`, `ScrollView`, `SearchBox`, `ComboBox`, `Button` and `VirtualList` widgets. The former custom Unity `OnGUI` overlay has been removed. KeybindAtlas does not draw a competing skin, install an extra input handler, or modify MaximumUI's public SDK.
 
-## Open and inspect
+## Usage
 
-Press **F10** (a single configurable key) to open the atlas. The dark, centered keyboard now uses separate full-size keycaps, blue active keys, red exact conflicts, amber possible conflicts, and muted outlines for configuration-only inactive keys. Up to eight **readable labeled connectors** are displayed above and below the map; use the previous/next controls to page through more, or filter by plugin to narrow it to a useful group. Hover a key for a compact tooltip; click to show all its assigned actions in the right-hand detail rail. Click a key to list its uses. Search by plugin, action, section or file name; filter by plugin and risk category. The list at the bottom includes unbound entries.
+Press **F10** (configurable) to open. The map depicts a physical QWERTY keyboard with a separate extended-keys/numpad page, native clickable keycaps, occupancy and exact-conflict indicators, a searchable action list, and a details panel. Select a key to see its assignments, or search for a plugin/action and select the matching row. On narrow screens the detail panel moves beneath the keyboard; both areas use MaximumUI's native scroll system.
 
-Sources:
-- Running plugins: discover their actual BepInEx \`ConfigEntry<KeyboardShortcut>\` and \`ConfigEntry<KeyCode>\` and retain the real owning ConfigFile.
-- Installed \`BepInEx/config/**/*.cfg\` whose plugin is not loaded: parse only entries that explicitly declare \`Setting type: KeyboardShortcut\` or \`KeyCode\`. They are **read-only and marked "仅配置"**; their presence is not evidence that the plugin is active.
-- Does not detect hardcoded \`Input.GetKeyDown\`, private configuration fields, game-native inputs, or shortcuts not expressed in BepInEx configuration. Cannot prevent other plugins from receiving hotkeys.
+The layout follows the host's Metro Light theme and focus behavior. An exact duplicate is marked with the built-in danger button state, while occupied keys use the primary button state. Possible conflicts and shared main keys appear in the textual details. There is no custom per-key painting or separate Unity IMGUI controls.
 
-Risk labels: \`确定重复\` when the full combo is identical; \`可能同时触发\` when one plugin uses a bare \`KeyCode\` and another uses the same main key; \`主键相同但修饰键不同\` is **not** automatically a conflict for two ordinary BepInEx \`KeyboardShortcut\` settings. Runtime context/scene can also prevent simultaneous activation.
+## Sources and conflict detection
 
-## Editing — explicit only
+- Loaded plugins: inspect the actual BepInEx `ConfigEntry<KeyboardShortcut>` and `ConfigEntry<KeyCode>` values, retaining their original owning `ConfigFile`.
+- Offline configuration: read only `BepInEx/config/**/*.cfg` entries that explicitly declare `Setting type: KeyboardShortcut` or `KeyCode`, and mark them noneditable.
+- Exact duplicates are identical combos on loaded plugins. A bare `KeyCode` may trigger alongside shortcuts sharing its main key. Two regular shortcuts with differing modifiers are not automatically considered definite conflicts.
+- Configuration-based scanning does not discover hardcoded `Input.GetKeyDown`, native game controls, scene-specific activation rules, or private hotkey fields.
 
-Choose a running, editable action, click **手动修改**, choose a new main key on the keyboard, optionally choose no modifiers or a simple Ctrl/Shift/Alt combination, and click **确认保存（会修改原插件配置）**. For \`KeyCode\`-only bindings no modifiers are allowed. All changes stay staged until this click, and cancellation does not save. Changes are made through the original BepInEx ConfigEntry and saved to the original ConfigFile.
+## Explicit editing
 
-Changing the binding in Atlas does not itself suppress that key in other plugins, so do not use potentially destructive keys while they are still configured elsewhere. For unsupported or offline entries use their original config interface.
+Choose an editable loaded binding, select **手动修改此绑定**, click a keycap to stage a new main key, optionally toggle Ctrl/Shift/Alt, then press **确认保存**. Only this confirmation writes to the original BepInEx setting and saves its configuration file. Offline bindings stay read-only. Unknown or right-side modifier keys are preserved unless the player explicitly clears them.
 
-**No automatic shortcut migration, conflict resolution, swapping, priority rewriting, profile import/export or global input interception.**
+There is **no automatic conflict resolution, rebind migration, profile override, swapping, or interception of third-party input**. A duplicate can be dangerous if the original key triggers a destructive action; resolve it manually using this tool or the source plugin.
 
-## First test case
+## Example
 
-\`JuiceControl / General / Show menu = Alpha0\` and \`Additional Skin Effects / Effects / Clear all effects in H scene = Alpha0\` should be displayed as a **definite duplicate** when both plugins are active. The user may choose either action and rebind it manually; the atlas never changes it without confirmation.
+If JuiceControl's menu shortcut and SkinEffects' “Clear all effects in H scene” are both bound to `Alpha0`, the atlas reports an exact conflict. Neither key is changed automatically.
 
-## 0.2.0 visual redesign (reference comparison)
+MaximumUI remains the shared runtime (currently 0.5.3). The Gallery is an independent optional developer plugin, currently opened with **Insert** by default.
 
-The original 0.1.0 layout was unusable at the reported 1098 × 745 viewport: a 2/3-width HStack tried to fit more than 13 keys per row, overflow-clipping the left edge and labels, while an unbounded 217-item list competed for vertical space. This is a **layout defect**, not a font problem.
+## Validation
 
-0.2.0 uses a single fixed virtual 1280×720 canvas uniformly scaled to the current viewport, so both labels and key geometry scale consistently. The keys have minimum virtual widths of 45px and cannot overlap. The list is replaced by labeled leader lines (8 per page) and an action detail rail. Main keyboard and extra keys/numpad/mouse are separate views. Search supports plugin, action, and shortcut text. Visual sorting is informational; only clicking the **confirm save** button can write another plugin's original ConfigEntry.
-
-Gallery is a separate optional plugin, now **0.5.1**. Its previous F10 default moves one time to **Insert** on upgrade to avoid KeybindAtlas's F10. This is a user-requested one-time Gallery shortcut migration, not automatic conflict resolution.
-
-## 0.2.1 interaction and repaint corrections
-
-The right detail pane now follows the same search/plugin/conflict filter as the keyboard: an action excluded from the current filter can no longer be edited accidentally through a stale selection. Keycap captions, tooltips, occupied-key membership and paged leader contents are cached per data snapshot rather than rebuilt for every IMGUI event, limiting allocations during high refresh. Unfamiliar or right-side modifiers are shown as preserved until the player explicitly chooses to clear them; no automatic remapping occurs.
+The repository CI compiles the production assembly, runs managed rule tests, checks source-level MaximumUI integration (including the absence of plugin `OnGUI`), and packages the result. Real Koikatsu mouse focus, window sizing and input routing still require in-game confirmation; a managed test cannot establish that those runtime interactions are perfect.
