@@ -70,14 +70,15 @@ namespace KeybindAtlas {
             KeyData keys = BuildData(m, filtered);
             int screenWidth = ViewportWidth > 0 ? ViewportWidth : 1200;
             int screenHeight = ViewportHeight > 0 ? ViewportHeight : 800;
-            bool narrow = screenWidth < 960;
+            // Letterboxed KK scenes need stacked native scroll containers.
+            bool narrow = screenWidth < 960 || screenHeight < 650;
             bool tiny = screenWidth < 820;
             float windowWidth = Math.Min(920f, Math.Max(560f, screenWidth - 40f));
             float windowHeight = Math.Min(616f, Math.Max(420f, screenHeight - 48f));
             var window = new Window("KeybindAtlas 0.4.0",
                 windowWidth, windowHeight, MountWindowKey,
-                minWidth: narrow ? 560f : 858f,
-                minHeight: 420f, foldable: true,
+                minWidth: narrow ? 560f : 900f,
+                minHeight: narrow ? 420f : 580f, foldable: true,
                 closable: true,
                 onVisibleChange: visible => {
                     if (!visible && m.Close != null) m.Close();
@@ -200,11 +201,24 @@ namespace KeybindAtlas {
                 new Checkbox("包含未加载配置", m.ShowOffline, m.ChangeShowOffline,
                     "atlas-show-offline").Width(150f).Height(30f),
                 new Label("当前进程/场景：" +
-                    (string.IsNullOrEmpty(m.Context) ? "未知" : m.Context) +
-                    " · 场景是否会响应快捷键无法自动确定") {
+                    ShortText(string.IsNullOrEmpty(m.Context) ?
+                        "未知" : m.Context, 38)) {
                     Role = LabelRole.Caption, WordWrap = false
                 }.Height(28f).ExpandWidth()
+                    .Tooltip("Unity 场景名称不能证明第三方插件快捷键在当前场景可触发")
             }.Height(32f).ExpandWidth();
+        }
+
+        private static string ShortText(string value, int units) {
+            if (string.IsNullOrEmpty(value)) return "";
+            int width = 0;
+            for (int i = 0; i < value.Length; i++) {
+                int next = value[i] >= 0x2E80 ? 2 : 1;
+                if (width + next > units)
+                    return value.Substring(0, i) + "…";
+                width += next;
+            }
+            return value;
         }
 
         private void TogglePage() {
@@ -273,7 +287,9 @@ namespace KeybindAtlas {
                     new Label(extraKeys ? "扩展键与鼠标" : "键盘布局") {
                         Role = LabelRole.Subheading
                     }.ExpandWidth(),
-                    new Label(filtered.Count + " / " + m.Entries.Count + " 条设置") {
+                    new Label(m.ShowOffline ?
+                        filtered.Count + " / " + m.Entries.Count + " 条配置" :
+                        filtered.Count + " 条已加载配置") {
                         Role = LabelRole.Caption
                     }.Width(118f)
                 }.Height(28f).ExpandWidth(),
@@ -310,7 +326,7 @@ namespace KeybindAtlas {
                         Variant = selected ? ButtonVariant.Primary :
                             risk == AtlasRisk.Exact ? ButtonVariant.Danger :
                             total > 0 && matched > 0 ? ButtonVariant.Primary :
-                            total == 0 ? ButtonVariant.Quiet : ButtonVariant.Default
+                            ButtonVariant.Default
                     };
                     // Exact conflicts should stay red even while selected unless
                     // explicitly staging a new key.
@@ -390,9 +406,10 @@ namespace KeybindAtlas {
             }.Height(32f).ExpandWidth();
             return new VirtualList(filtered.Count, 36f, index => {
                 AtlasBinding item = filtered[index];
-                string description = (item.PluginName ?? item.PluginId ?? "") +
-                    "  ·  " + (item.Action ?? "") + "   [" +
-                    AtlasScanner.Shortcut(item) + "]";
+                string description = ShortText(
+                    (item.PluginName ?? item.PluginId ?? "") + " · " +
+                    (item.Action ?? "") + "  [" +
+                    AtlasScanner.Shortcut(item) + "]", 56);
                 return new Button(description, () => {
                     if (m.SelectBinding != null) m.SelectBinding(item.Id);
                 }, "atlas-result-" + item.Id) {
@@ -430,8 +447,8 @@ namespace KeybindAtlas {
                 }.Height(68f).ExpandWidth());
             } else {
                 foreach (AtlasBinding item in matching) {
-                    string title = (item.PluginName ?? "") + " · " +
-                        (item.Action ?? "");
+                    string title = ShortText((item.PluginName ?? "") + " · " +
+                        (item.Action ?? ""), 29);
                     body.Add(new Button(title, () => {
                         if (m.SelectBinding != null) m.SelectBinding(item.Id);
                     }, "atlas-detail-" + item.Id) {

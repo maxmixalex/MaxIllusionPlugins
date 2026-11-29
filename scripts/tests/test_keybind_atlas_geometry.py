@@ -65,6 +65,11 @@ class KeybindAtlasMaximumUITests(unittest.TestCase):
         self.assertIn("details.Layout.ExpandWidth = false", VIEW)
         self.assertIn("detail.Layout.ExpandWidth = false", VIEW)
         self.assertNotIn("完整列表请切换至", VIEW)
+        self.assertIn("screenHeight < 650", VIEW)
+        self.assertIn("minWidth: narrow ? 560f : 900f", VIEW)
+        self.assertIn("minHeight: narrow ? 420f : 580f", VIEW)
+        self.assertNotIn("total == 0 ? ButtonVariant.Quiet", VIEW)
+        self.assertIn("ShortText(", VIEW)
         self.assertIn("filtered.Contains(selected)", VIEW)
 
     def test_koikatsu_context_and_real_view_previews(self):
