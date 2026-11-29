@@ -46,7 +46,17 @@ jobs:
           sudo apt-get install -y inkscape fonts-noto-cjk python3-pil
 
       - name: Install pinned Segoe-compatible preview fonts
-        run: python3 scripts/prepare_preview_fonts.py 2>&1 | tee artifacts/logs/preview-fonts.log
+        run: |
+          # Fetch the pinned repository commit once instead of issuing six
+          # unauthenticated raw.githubusercontent.com requests. The latter
+          # returned HTTP 429 on GitHub-hosted runners (run #553).
+          font_checkout="$(mktemp -d)"
+          revision="$(python3 -c 'import runpy; print(runpy.run_path("scripts/prepare_preview_fonts.py")["REVISION"])')"
+          git -C "$font_checkout" init -q
+          git -C "$font_checkout" -c http.version=HTTP/1.1 fetch -q --depth=1 https://github.com/winjs/winstrap.git "$revision"
+          test "$(git -C "$font_checkout" rev-parse FETCH_HEAD)" = "$revision"
+          git -C "$font_checkout" archive FETCH_HEAD src/fonts | tar -xf - -C "$font_checkout"
+          python3 scripts/prepare_preview_fonts.py --source "$font_checkout/src/fonts" 2>&1 | tee artifacts/logs/preview-fonts.log
 
       - name: Check packaging, UI coverage and raster regression rules
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v 2>&1 | tee artifacts/logs/tooling-tests.log
