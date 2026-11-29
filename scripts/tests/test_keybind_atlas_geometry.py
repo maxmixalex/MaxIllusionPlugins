@@ -63,6 +63,23 @@ class KeybindAtlasMaximumUITests(unittest.TestCase):
         self.assertIn("atlas-details-scroll", VIEW)
         self.assertIn("filtered.Contains(selected)", VIEW)
 
+    def test_koikatsu_context_and_real_view_previews(self):
+        plugin = PLUGIN
+        preview_file = (ROOT / "tests/MaximumUI.Preview/PluginPreviewScenes.cs").read_text(encoding="utf-8")
+        project = (ROOT / "tests/MaximumUI.Preview/MaximumUI.Preview.csproj").read_text(encoding="utf-8")
+        self.assertIn("RuntimeContext()", plugin)
+        self.assertIn("UnityEngine.SceneManagement.SceneManager.GetActiveScene()", plugin)
+        self.assertIn("Theme = MaximumTheme.MetroDark", plugin)
+        self.assertNotIn("Time.unscaledTime >= nextScan", plugin)
+        self.assertIn("if (!ShowOffline && !entry.IsLoaded) continue", (
+            ROOT / "src/KeybindAtlas/AtlasViewModel.cs"
+        ).read_text(encoding="utf-8"))
+        for name in ("loaded", "list", "offline", "editing", "narrow"):
+            self.assertIn('KeybindAtlasFixture("' + name + '")', preview_file)
+        self.assertIn("AtlasMaximumUIView.cs", project)
+        self.assertIn("AtlasRules.cs", project)
+        self.assertIn("AtlasViewModel.cs", project)
+
     def test_gallery_retains_user_requested_insert_default(self):
         gallery = (ROOT / "src/MaximumUIGallery/MaximumUIGalleryPlugin.cs").read_text(encoding="utf-8")
         self.assertIn("new KeyboardShortcut(KeyCode.Insert)", gallery)

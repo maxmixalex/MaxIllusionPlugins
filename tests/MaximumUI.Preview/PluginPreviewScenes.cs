@@ -5,7 +5,9 @@ using ClothingControl;
 using JuiceControl;
 using HSControl;
 using LoveJuice;
+using KeybindAtlas;
 using MaximumUI;
+using UnityEngine;
 
 // Public examples only. These fixtures do not read cards, XML, configuration,
 // the game, or the user's uploaded files. Composition is the shipped View code.
@@ -32,6 +34,99 @@ internal static class PluginPreviewScenes {
         yield return Wardrobe("filtered");
         yield return Wardrobe("scene");
         yield return Wardrobe("scene-applying");
+        yield return KeybindAtlasFixture("loaded");
+        yield return KeybindAtlasFixture("list");
+        yield return KeybindAtlasFixture("offline");
+        yield return KeybindAtlasFixture("editing");
+        yield return KeybindAtlasFixture("narrow");
+    }
+
+    // Deliberately exercise the actual production MaximumUI tree; no
+    // screenshot is painted or mocked here. Data are synthetic and never
+    // loaded from the user's BepInEx configuration.
+    private static PreviewScene KeybindAtlasFixture(string state) {
+        var bindings = new List<AtlasBinding>();
+        var main = new[] {
+            KeyCode.Alpha0, KeyCode.F9, KeyCode.F10,
+            KeyCode.F1, KeyCode.F2, KeyCode.F3,
+            KeyCode.F4, KeyCode.F5, KeyCode.F6, KeyCode.F7,
+            KeyCode.F8, KeyCode.F11, KeyCode.F12, KeyCode.Insert,
+            KeyCode.Q, KeyCode.W, KeyCode.E, KeyCode.R, KeyCode.T,
+            KeyCode.A, KeyCode.S, KeyCode.D, KeyCode.Z,
+            KeyCode.X, KeyCode.C, KeyCode.V, KeyCode.Space,
+            KeyCode.LeftShift, KeyCode.Tab
+        };
+        for (int i = 0; i < 217; i++) {
+            bool loaded = i < 75;
+            KeyCode key = main[i % main.Length];
+            int[] mods = i % 13 == 0 ?
+                new[] { (int)KeyCode.LeftControl } : new int[0];
+            bindings.Add(new AtlasBinding {
+                Id = "atlas-synthetic-" + i,
+                Main = (int)key,
+                Modifiers = mods,
+                IsShortcut = true,
+                IsLoaded = loaded,
+                PluginId = loaded ? "demo.loaded." + i % 8 : "demo.offline." + i % 30,
+                PluginName = loaded ?
+                    new[] { "JuiceControl", "Additional Skin Effects", "FemboyMode",
+                        "ClothingControl", "HSControl", "MaximumUI Gallery",
+                        "Studio Keybinds", "Maker Camera" }[i % 8] :
+                    "Not loaded / archived plugin " + i % 30,
+                Section = "General",
+                Action = i == 0 ? "Show menu" :
+                    i == 29 ? "Clear all effects in H scene" :
+                    "Example configurable action " + i,
+                ConfigPath = "BepInEx/config/demo-" + i + ".cfg",
+                LiveEntry = loaded ? new object() : null,
+                LiveFile = loaded ? new object() : null
+            });
+        }
+        bool narrow = state == "narrow";
+        var model = new AtlasViewModel {
+            Entries = bindings,
+            Search = "",
+            SelectedId = bindings[0].Id,
+            SelectedKey = (int)KeyCode.Alpha0,
+            Page = state == "list" ? 1 : 0,
+            ShowOffline = state == "offline",
+            Editing = state == "editing",
+            DraftKey = (int)KeyCode.F8,
+            DraftMask = 3,
+            Context = state == "offline" ? "CharaStudio / Studio" :
+                state == "narrow" ? "Koikatu / CustomScene" :
+                "Koikatu / FreeH",
+            Status = "本图仅展示配置关系，不拦截游戏或其他插件快捷键。",
+            SelectKey = delegate { }, SelectBinding = delegate { },
+            ChangeSearch = delegate { }, ChangePlugin = delegate { },
+            ChangeFilter = delegate { }, ChangePage = delegate { },
+            ChangeMask = delegate { }, ChangeShowOffline = delegate { },
+            BeginEdit = delegate { }, Cancel = delegate { },
+            Apply = delegate { }, StageKey = delegate { },
+            Rescan = delegate { }, Close = delegate { }
+        };
+        var view = new AtlasMaximumUIView {
+            Model = model,
+            PreviewScreenWidth = narrow ? 800 : 1098,
+            PreviewScreenHeight = narrow ? 600 : 745
+        };
+        Window root = (Window)view.Build(new BuildContext());
+        return new PreviewScene {
+            Slug = "keybindatlas-" + state + "-preview",
+            Title = "KeybindAtlas / " + state,
+            Source = "KeybindAtlas.AtlasMaximumUIView.Build",
+            Detail = "Synthetic Koikatsu window/scene fixture, " + state +
+                "; production MaximumUI tree, not game input",
+            Widget = root,
+            StateId = state == "loaded" ? "default" : state,
+            Palette = ThemePalettes.MetroDark(),
+            PaletteName = "Metro Dark",
+            RequiredKeys = state == "list" ?
+                new[] { "atlas-view-tabs", "atlas-results", "atlas-detail-content" } :
+                new[] { "atlas-view-tabs", "atlas-keyboard-scroll",
+                    "atlas-keys-board", "atlas-show-offline",
+                    "atlas-detail-content", "atlas-search" }
+        };
     }
 
     // These business previews use the shipped production View classes,

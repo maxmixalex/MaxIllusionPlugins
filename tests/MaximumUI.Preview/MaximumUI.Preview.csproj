@@ -12,6 +12,9 @@
     <Compile Include="../../src/ClothingControl/WardrobeView.cs" Link="Production/WardrobeView.cs" />
     <Compile Include="../../src/HSControl/HSControlView.cs" Link="Production/HSControlView.cs" />
     <Compile Include="../../src/LoveJuice/LoveJuiceView.cs" Link="Production/LoveJuiceView.cs" />
+    <Compile Include="../../src/KeybindAtlas/AtlasMaximumUIView.cs" Link="Production/AtlasMaximumUIView.cs" />
+    <Compile Include="../../src/KeybindAtlas/AtlasRules.cs" Link="Production/AtlasRules.cs" />
+    <Compile Include="../../src/KeybindAtlas/AtlasViewModel.cs" Link="Production/AtlasViewModel.cs" />
     <Compile Include="../../src/MaximumUI/WindowGeometry.cs" Link="Production/WindowGeometry.cs" />
     <Compile Include="../../src/MaximumUI/ChoiceCache.cs" Link="Production/ChoiceCache.cs" />
     <Reference Include="MaximumUI">
