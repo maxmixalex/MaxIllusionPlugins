@@ -11,11 +11,11 @@ namespace KeybindAtlas {
     [BepInPlugin(GUID, "KeybindAtlas", Version)]
     public sealed class KeybindAtlasPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.KeybindAtlas";
-        public const string Version = "0.1.0";
-        private const string MountId = GUID + ".viewer";
+        public const string Version = "0.2.0";
+
 
         private ConfigEntry<KeyboardShortcut> toggle;
-        private AtlasView view;
+        private AtlasOverlayUI overlay;
         private readonly List<AtlasBinding> entries = new List<AtlasBinding>();
         private float nextScan;
         private bool visible, editing;
@@ -34,6 +34,7 @@ namespace KeybindAtlas {
 
         private void Update() {
             if (toggle != null && toggle.Value.IsDown() &&
+                (overlay == null || !overlay.TextEditing) &&
                 !MaximumUIRuntime.IsAnyTextFieldFocused &&
                 !MaximumUIRuntime.IsModalOpen) {
                 if (visible) Close();
@@ -43,38 +44,32 @@ namespace KeybindAtlas {
         }
 
         private void Open() {
-            if (view == null) {
-                MaximumUIRuntime.EnsureHost();
-                view = new AtlasView();
-                MaximumUIRuntime.Mount(MountId, view, new MountOptions {
-                    Visible = false, BuildEveryFrame = false,
-                    SoftMouseCapture = true, SoftKeyboardCapture = true,
-                    SortOrder = 180
-                });
-            }
+            if (overlay == null) overlay = new AtlasOverlayUI();
             visible = true;
             Scan();
-            MaximumUIRuntime.SetVisible(MountId, true);
-            MaximumUIRuntime.Focus(MountId);
+        }
+
+        // The keyboard is a true diagram, not 80+ overflowing MaximumUI
+        // Button widgets inside a narrow HStack. Draw a centered full-screen
+        // overlay without modifying MaximumUI internals or its SDK.
+        private void OnGUI() {
+            if (!visible || overlay == null) return;
+            try {
+                overlay.Paint();
+            } catch (Exception error) {
+                Logger.LogError("KeybindAtlas renderer failed: " + error);
+                Close();
+            }
         }
 
         private void Close() {
             visible = false;
             editing = false;
-            if (view != null) MaximumUIRuntime.SetVisible(MountId, false);
         }
 
-        private void OnDisable() {
-            Close();
-            if (view != null) MaximumUIRuntime.Unmount(MountId);
-            view = null;
-        }
+        private void OnDisable() { Close(); overlay = null; }
 
-        private void OnDestroy() {
-            Close();
-            if (view != null) MaximumUIRuntime.Unmount(MountId);
-            view = null;
-        }
+        private void OnDestroy() { Close(); overlay = null; }
 
         private void Scan() {
             nextScan = Time.unscaledTime + 4f;
@@ -171,7 +166,7 @@ namespace KeybindAtlas {
         }
 
         private void Refresh() {
-            if (!visible || view == null) return;
+            if (!visible || overlay == null) return;
             var model = new AtlasViewModel {
                 Entries = new List<AtlasBinding>(entries),
                 Search = search, Plugin = plugin, SelectedId = selectedId,
@@ -206,8 +201,7 @@ namespace KeybindAtlas {
             model.ChangeSearch = s => { search = s ?? ""; Refresh(); };
             model.ChangePlugin = s => { plugin = s ?? ""; Refresh(); };
             model.ChangeFilter = value => { filter = value; Refresh(); };
-            view.Model = model;
-            MaximumUIRuntime.MarkDirty(view);
+            overlay.Model = model;
         }
     }
 }
