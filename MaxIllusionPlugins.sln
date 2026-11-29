@@ -47,7 +47,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FemboyMode.Tests", "tests\F
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LoveJuice.Regression", "tests\LoveJuice.Regression\LoveJuice.Regression.csproj", "{DE64E887-A262-4E89-A0F7-3CE0BF536EAF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KeybindAtlas", "src\\KeybindAtlas\\KeybindAtlas.csproj", "{915B4DA4-015E-40F8-94AD-1B1B0A9C0E41}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KeybindAtlas", "src\KeybindAtlas\KeybindAtlas.csproj", "{915B4DA4-015E-40F8-94AD-1B1B0A9C0E41}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
