@@ -33,6 +33,14 @@ namespace KeybindAtlas {
         }
 
         private void Update() {
+            if (visible && Input.GetKeyDown(KeyCode.Escape)) {
+                if (editing) {
+                    editing = false;
+                    status = "已取消暂存改键；未保存任何更改。";
+                    Refresh();
+                } else Close();
+                return;
+            }
             if (toggle != null && toggle.Value.IsDown() &&
                 (overlay == null || !overlay.TextEditing) &&
                 !MaximumUIRuntime.IsAnyTextFieldFocused &&
@@ -192,7 +200,7 @@ namespace KeybindAtlas {
             model.ChangeMask = mask => {
                 if (!editing || mask < 0 || mask > 7) return;
                 draftMask = mask;
-                draftModifiers = AtlasView.Modifiers(mask);
+                draftModifiers = AtlasModifierKeys.FromMask(mask);
                 status = "修饰键仅暂存，尚未保存。";
                 Refresh();
             };

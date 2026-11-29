@@ -87,7 +87,6 @@ namespace KeybindAtlas {
         private readonly Dictionary<int,string> keyTooltips = new Dictionary<int,string>();
         private int pluginPage, bindingPage, previousSelectionKey = -1;
         private AtlasViewModel previousModel;
-        private int[][] emptyMatrix = new int[0][];
 
         private static Color C(byte r, byte g, byte b, byte a = 255) {
             return new Color32(r, g, b, a);
@@ -464,6 +463,7 @@ namespace KeybindAtlas {
             if (Click(new Rect(980,19,86,38),
                 extraPage ? "主键盘" : "扩展键", Pane2)) {
                 extraPage = !extraPage;
+                calloutPage = 0;
                 Recalculate(m);
             }
             if (Click(new Rect(1074,19,95,38),
@@ -563,7 +563,7 @@ namespace KeybindAtlas {
             } else {
                 Caption(new Rect(920,530,307,21),
                     "暂存："+AtlasScanner.Shortcut(m.DraftKey,
-                      bsel.IsShortcut?AtlasView.Modifiers(m.DraftMask):
+                      bsel.IsShortcut?AtlasModifierKeys.FromMask(m.DraftMask):
                       new int[0]), mainLabel);
                 int[] bits={2,1,4};
                 string[] labels={"Ctrl","Shift","Alt"};
