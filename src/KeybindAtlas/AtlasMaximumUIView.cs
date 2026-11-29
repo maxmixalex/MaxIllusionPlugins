@@ -17,8 +17,10 @@ namespace KeybindAtlas {
         private const float KeyGap = 3f;
         private const float KeyHeight = 29f;
         private const float KeyboardWidth = 568f;
-        internal int PreviewScreenWidth;
-        internal int PreviewScreenHeight;
+        // Set by the Unity host. Pure .NET preview builds must not JIT any
+        // Unity Screen internal-call getter inside the production View.Build.
+        internal int ViewportWidth = 1200;
+        internal int ViewportHeight = 800;
         private const string MountWindowKey = "keybind-atlas-window";
         private bool extraKeys;
 
@@ -66,16 +68,16 @@ namespace KeybindAtlas {
             AtlasViewModel m = Model ?? new AtlasViewModel();
             List<AtlasBinding> filtered = m.Visible();
             KeyData keys = BuildData(m, filtered);
-            int screenWidth = PreviewScreenWidth > 0 ? PreviewScreenWidth :
-                Screen.width > 0 ? Screen.width : 1200;
-            int screenHeight = PreviewScreenHeight > 0 ? PreviewScreenHeight :
-                Screen.height > 0 ? Screen.height : 800;
+            int screenWidth = ViewportWidth > 0 ? ViewportWidth : 1200;
+            int screenHeight = ViewportHeight > 0 ? ViewportHeight : 800;
             bool narrow = screenWidth < 960;
+            bool tiny = screenWidth < 820;
             float windowWidth = Math.Min(920f, Math.Max(560f, screenWidth - 40f));
             float windowHeight = Math.Min(616f, Math.Max(420f, screenHeight - 48f));
             var window = new Window("KeybindAtlas 0.4.0",
                 windowWidth, windowHeight, MountWindowKey,
-                minWidth: 560f, minHeight: 420f, foldable: true,
+                minWidth: narrow ? 560f : 858f,
+                minHeight: 420f, foldable: true,
                 closable: true,
                 onVisibleChange: visible => {
                     if (!visible && m.Close != null) m.Close();
@@ -84,7 +86,7 @@ namespace KeybindAtlas {
             };
 
             var body = new VStack(6f, "atlas-body") {
-                BuildHeader(m, narrow),
+                BuildHeader(m, narrow, tiny),
                 BuildContextBar(m),
                 new Separator("atlas-header-separator"),
                 BuildContent(m, filtered, keys, narrow).ExpandHeight().ExpandWidth(),
@@ -100,7 +102,9 @@ namespace KeybindAtlas {
 
         private static KeyData BuildData(AtlasViewModel m, List<AtlasBinding> filtered) {
             KeyData data = new KeyData();
-            foreach (AtlasBinding b in m.Entries) {
+            List<AtlasBinding> eligible = m.ShowOffline ? m.Entries :
+                m.Entries.FindAll(b => b.IsLoaded);
+            foreach (AtlasBinding b in eligible) {
                 if (b.Main <= 0) continue;
                 int previous;
                 data.Counts.TryGetValue(b.Main, out previous);
@@ -111,7 +115,7 @@ namespace KeybindAtlas {
                     " · " + (b.Action ?? "");
                 data.Tooltips[b.Main] = string.IsNullOrEmpty(tooltip) ? item :
                     tooltip.Length < 180 ? tooltip + "\n" + item : tooltip;
-                AtlasRisk risk = AtlasRules.MaximumRisk(m.Entries, b);
+                AtlasRisk risk = AtlasRules.MaximumRisk(eligible, b);
                 AtlasRisk prior;
                 data.Risks.TryGetValue(b.Main, out prior);
                 if (risk > prior) data.Risks[b.Main] = risk;
@@ -125,7 +129,7 @@ namespace KeybindAtlas {
             return data;
         }
 
-        private Widget BuildHeader(AtlasViewModel m, bool narrow) {
+        private Widget BuildHeader(AtlasViewModel m, bool narrow, bool tiny) {
             Widget search = new SearchBox(m.Search ?? "", m.ChangeSearch, "atlas-search") {
                 Placeholder = "搜索插件、操作或快捷键"
             }.Height(32f).ExpandWidth();
@@ -139,6 +143,26 @@ namespace KeybindAtlas {
                 MaxVisibleItems = 5
             }.Height(32f).Width(narrow ? 180f : 184f);
 
+            if (tiny) {
+                return new VStack(6f, "atlas-toolbar") {
+                    new HStack(8f) {
+                        new Label("键位地图") {
+                            Role = LabelRole.Subheading
+                        }.Width(96f),
+                        search
+                    }.Height(32f).ExpandWidth(),
+                    new HStack(8f) {
+                        plugin.Width(220f),
+                        filter.Width(170f)
+                    }.Height(32f).ExpandWidth(),
+                    new HStack(8f) {
+                        new Button(extraKeys ? "主键盘" : "扩展键",
+                            () => TogglePage(), "atlas-page").Width(88f),
+                        new Button("刷新", m.Rescan, "atlas-rescan").Width(72f),
+                        new Button("关闭", m.Close, "atlas-close").Width(72f)
+                    }.Height(32f).ExpandWidth()
+                }.ExpandWidth();
+            }
             if (narrow) {
                 return new VStack(6f, "atlas-toolbar") {
                     new HStack(8f) {
@@ -388,7 +412,9 @@ namespace KeybindAtlas {
                     Role = LabelRole.Heading
                 }.Height(34f).ExpandWidth(),
                 new Label(matching.Count + " 条相关设置 · " +
-                    RiskName(AtlasRules.MaximumRiskForKey(m.Entries, m.SelectedKey))) {
+                    RiskName(AtlasRules.MaximumRiskForKey(
+                        m.ShowOffline ? m.Entries :
+                        m.Entries.FindAll(b => b.IsLoaded), m.SelectedKey))) {
                     Role = LabelRole.Caption, WordWrap = true
                 }.Height(36f).ExpandWidth(),
                 new Separator("atlas-detail-divider")

@@ -107,8 +107,8 @@ internal static class PluginPreviewScenes {
         };
         var view = new AtlasMaximumUIView {
             Model = model,
-            PreviewScreenWidth = narrow ? 800 : 1098,
-            PreviewScreenHeight = narrow ? 600 : 745
+            ViewportWidth = narrow ? 800 : 1098,
+            ViewportHeight = narrow ? 600 : 745
         };
         Window root = (Window)view.Build(new BuildContext());
         return new PreviewScene {

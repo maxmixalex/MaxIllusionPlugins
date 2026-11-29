@@ -24,7 +24,9 @@ namespace KeybindAtlas {
 
         internal List<AtlasBinding> Visible() {
             var matches = new List<AtlasBinding>();
-            foreach (AtlasBinding entry in Entries) {
+            List<AtlasBinding> scope = ShowOffline ? Entries :
+                Entries.FindAll(entry => entry.IsLoaded);
+            foreach (AtlasBinding entry in scope) {
                 if (!ShowOffline && !entry.IsLoaded) continue;
                 bool searchMatch = AtlasRules.Search(entry, Search) ||
                     (!string.IsNullOrEmpty(Search) &&
@@ -32,7 +34,7 @@ namespace KeybindAtlas {
                         StringComparison.OrdinalIgnoreCase) >= 0);
                 if (!searchMatch ||
                     (Plugin.Length > 0 && entry.PluginName != Plugin)) continue;
-                AtlasRisk risk = AtlasRules.MaximumRisk(Entries, entry);
+                AtlasRisk risk = AtlasRules.MaximumRisk(scope, entry);
                 if (Filter == 1 && risk != AtlasRisk.Exact) continue;
                 if (Filter == 2 && risk != AtlasRisk.PossibleOverlap &&
                     risk != AtlasRisk.Offline) continue;

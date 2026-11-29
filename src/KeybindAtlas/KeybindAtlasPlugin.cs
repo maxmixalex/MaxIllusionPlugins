@@ -34,6 +34,7 @@ namespace KeybindAtlas {
                 "F10 opens the visual keymap. Conflicts are shown, never auto-fixed.");
             status = "F10 打开按键总览；发现冲突也不会自动修改任何键位。";
             view = new AtlasMaximumUIView();
+            UpdateViewport();
             MaximumUIRuntime.EnsureHost();
             MaximumUIRuntime.Mount(MountId, view, new MountOptions {
                 Visible = false,
@@ -56,11 +57,22 @@ namespace KeybindAtlas {
             if (visible && Time.unscaledTime >= nextContextCheck) {
                 nextContextCheck = Time.unscaledTime + 2f;
                 string active = RuntimeContext();
-                if (!string.Equals(context, active, StringComparison.Ordinal)) {
-                    context = active;
-                    Refresh();
-                }
+                bool changed = !string.Equals(context, active, StringComparison.Ordinal);
+                context = active;
+                changed |= UpdateViewport();
+                if (changed) Refresh();
             }
+        }
+
+        private bool UpdateViewport() {
+            if (view == null) return false;
+            int width = Screen.width > 0 ? Screen.width : 1200;
+            int height = Screen.height > 0 ? Screen.height : 800;
+            if (view.ViewportWidth == width && view.ViewportHeight == height)
+                return false;
+            view.ViewportWidth = width;
+            view.ViewportHeight = height;
+            return true;
         }
 
         private static string RuntimeContext() {
@@ -77,6 +89,7 @@ namespace KeybindAtlas {
 
         private void Open() {
             visible = true;
+            UpdateViewport();
             context = RuntimeContext();
             nextContextCheck = Time.unscaledTime + 2f;
             Scan();
@@ -101,7 +114,8 @@ namespace KeybindAtlas {
             // Deliberate rescan on open/save/user request only. Reading many
             // offline .cfg files every four seconds stutters busy KK scenes.
             List<AtlasBinding> discovered =
-                AtlasScanner.Scan(message => Logger.LogWarning(message));
+                AtlasScanner.Scan(message => Logger.LogWarning(message),
+                    showOffline);
             entries.Clear();
             entries.AddRange(discovered);
             if (editing && Find(selectedId) == null) {
@@ -241,7 +255,7 @@ namespace KeybindAtlas {
                 if (!showOffline && plugin.Length > 0 &&
                     !entries.Exists(e => e.IsLoaded && e.PluginName == plugin))
                     plugin = "";
-                Refresh();
+                Scan();
             };
             view.Model = model;
             MaximumUIRuntime.MarkDirty(view);

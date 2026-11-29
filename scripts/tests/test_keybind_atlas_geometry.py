@@ -68,6 +68,15 @@ class KeybindAtlasMaximumUITests(unittest.TestCase):
         preview_file = (ROOT / "tests/MaximumUI.Preview/PluginPreviewScenes.cs").read_text(encoding="utf-8")
         project = (ROOT / "tests/MaximumUI.Preview/MaximumUI.Preview.csproj").read_text(encoding="utf-8")
         self.assertIn("RuntimeContext()", plugin)
+        self.assertNotIn("Screen.width", VIEW)
+        self.assertNotIn("Screen.height", VIEW)
+        self.assertIn("UpdateViewport()", plugin)
+        self.assertIn("includeOffline && Directory.Exists", (
+            ROOT / "src/KeybindAtlas/AtlasScanner.cs"
+        ).read_text(encoding="utf-8"))
+        self.assertIn("AtlasRules.MaximumRisk(scope, entry)", (
+            ROOT / "src/KeybindAtlas/AtlasViewModel.cs"
+        ).read_text(encoding="utf-8"))
         self.assertIn("UnityEngine.SceneManagement.SceneManager.GetActiveScene()", plugin)
         self.assertIn("Theme = MaximumTheme.MetroDark", plugin)
         self.assertNotIn("Time.unscaledTime >= nextScan", plugin)

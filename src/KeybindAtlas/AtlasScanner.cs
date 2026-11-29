@@ -41,7 +41,8 @@ namespace KeybindAtlas {
             return false;
         }
 
-        internal static List<AtlasBinding> Scan(Action<string> warning) {
+        internal static List<AtlasBinding> Scan(Action<string> warning,
+            bool includeOffline = true) {
             AtlasKeyName.ResolveCode = ParseCode;
             var found = new Dictionary<string, AtlasBinding>(StringComparer.OrdinalIgnoreCase);
             var loadedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -78,7 +79,7 @@ namespace KeybindAtlas {
             // the corresponding shortcut will run. Show it distinctly as
             // "configuration only" and never write it through this scanner.
             try {
-                if (Directory.Exists(Paths.ConfigPath)) {
+                if (includeOffline && Directory.Exists(Paths.ConfigPath)) {
                     string[] files = Directory.GetFiles(Paths.ConfigPath,
                         "*.cfg", SearchOption.AllDirectories);
                     foreach (string candidate in files) {
