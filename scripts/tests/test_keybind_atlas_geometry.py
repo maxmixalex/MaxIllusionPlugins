@@ -54,6 +54,22 @@ class KeybindAtlasGeometryTests(unittest.TestCase):
         self.assertNotIn("new VirtualList", CODE)
         self.assertIn("calloutPage * 8", CODE)
 
+    def test_repaint_does_not_allocate_one_tooltip_and_closure_per_key(self):
+        self.assertIn("focusedKeys.Contains(shape.Code)", CODE)
+        self.assertIn("keyContents.TryGetValue(shape.Code", CODE)
+        self.assertIn("private void CacheKey(KeyShape key)", CODE)
+        self.assertIn("calloutMatches[start + i]", CODE)
+        self.assertNotIn("focused.Exists(", CODE)
+        self.assertNotIn('new GUIContent("", tooltip ??', CODE)
+        self.assertNotIn("CalloutBindings(", CODE)
+
+    def test_filtered_sidebar_and_unknown_modifiers_are_safe(self):
+        self.assertIn("List<AtlasBinding> matching = sidebarMatches;", CODE)
+        self.assertIn("!matching.Contains(bsel)", CODE)
+        self.assertIn('m.DraftMask < 0', CODE)
+        self.assertIn('"保留原有特殊修饰键"', CODE)
+        self.assertIn('m.ChangeMask(0)', CODE)
+
     def test_gallery_moves_only_old_default_f10(self):
         gallery = (ROOT / "src/MaximumUIGallery/MaximumUIGalleryPlugin.cs").read_text(
             encoding="utf-8"

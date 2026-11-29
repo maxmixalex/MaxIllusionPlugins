@@ -1,4 +1,4 @@
-# KeybindAtlas 0.2.0
+# KeybindAtlas 0.2.1
 
 A full-screen visual keyboard and shortcut inspection overlay for Koikatsu/BepInEx 5. The plugin continues to ship with MaximumUI 0.5.3 but draws the keyboard itself in Unity IMGUI instead of squeezing approximately 80 native MaximumUI button widgets into a half-width scroll pane. The shared MaximumUI SDK and its performance optimizations remain untouched.
 
@@ -32,3 +32,7 @@ The original 0.1.0 layout was unusable at the reported 1098 × 745 viewport: a 2
 0.2.0 uses a single fixed virtual 1280×720 canvas uniformly scaled to the current viewport, so both labels and key geometry scale consistently. The keys have minimum virtual widths of 45px and cannot overlap. The list is replaced by labeled leader lines (8 per page) and an action detail rail. Main keyboard and extra keys/numpad/mouse are separate views. Search supports plugin, action, and shortcut text. Visual sorting is informational; only clicking the **confirm save** button can write another plugin's original ConfigEntry.
 
 Gallery is a separate optional plugin, now **0.5.1**. Its previous F10 default moves one time to **Insert** on upgrade to avoid KeybindAtlas's F10. This is a user-requested one-time Gallery shortcut migration, not automatic conflict resolution.
+
+## 0.2.1 interaction and repaint corrections
+
+The right detail pane now follows the same search/plugin/conflict filter as the keyboard: an action excluded from the current filter can no longer be edited accidentally through a stale selection. Keycap captions, tooltips, occupied-key membership and paged leader contents are cached per data snapshot rather than rebuilt for every IMGUI event, limiting allocations during high refresh. Unfamiliar or right-side modifiers are shown as preserved until the player explicitly chooses to clear them; no automatic remapping occurs.

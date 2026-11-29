@@ -5,13 +5,13 @@ using BepInEx.Configuration;
 using MaximumUI;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyFileVersion("0.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.2.1.0")]
 
 namespace KeybindAtlas {
     [BepInPlugin(GUID, "KeybindAtlas", Version)]
     public sealed class KeybindAtlasPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.KeybindAtlas";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
 
         private ConfigEntry<KeyboardShortcut> toggle;

@@ -85,8 +85,18 @@ namespace KeybindAtlas {
         private int calloutPage;
         private string calloutScope = "";
         private readonly Dictionary<int,string> keyTooltips = new Dictionary<int,string>();
+        private readonly Dictionary<int, GUIContent> keyContents =
+            new Dictionary<int, GUIContent>();
+        private readonly Dictionary<int, string> keyLabels =
+            new Dictionary<int, string>();
+        private readonly HashSet<int> focusedKeys = new HashSet<int>();
+        private readonly List<AtlasBinding> sidebarMatches = new List<AtlasBinding>();
+        private readonly List<AtlasBinding> calloutMatches = new List<AtlasBinding>();
+        private static readonly GUIContent EmptyKeyContent =
+            new GUIContent("", "未绑定");
         private int pluginPage, bindingPage, previousSelectionKey = -1;
         private AtlasViewModel previousModel;
+        private bool previousExtraPage;
 
         private static Color C(byte r, byte g, byte b, byte a = 255) {
             return new Color32(r, g, b, a);
@@ -224,13 +234,25 @@ namespace KeybindAtlas {
         }
 
         private void Recalculate(AtlasViewModel m) {
-            if (object.ReferenceEquals(previousModel, m)) return;
+            if (object.ReferenceEquals(previousModel, m) &&
+                previousExtraPage == extraPage) return;
             previousModel = m;
+            previousExtraPage = extraPage;
             counts.Clear();
             onlineCounts.Clear();
             riskByKey.Clear();
             keyTooltips.Clear();
+            keyContents.Clear();
+            keyLabels.Clear();
+            focusedKeys.Clear();
+            sidebarMatches.Clear();
+            calloutMatches.Clear();
             focused = m.Visible();
+            foreach (AtlasBinding entry in focused) {
+                if (entry.Main <= 0) continue;
+                focusedKeys.Add(entry.Main);
+                if (entry.Main == m.SelectedKey) sidebarMatches.Add(entry);
+            }
             string newScope = m.Search + "|" + m.Plugin + "|" +
                 m.Filter + "|" + extraPage;
             if (newScope != calloutScope) {
@@ -261,6 +283,30 @@ namespace KeybindAtlas {
                 riskByKey.TryGetValue(a.Main, out prior);
                 if (worst > prior) riskByKey[a.Main] = worst;
             }
+            foreach (KeyShape key in mainKeys) CacheKey(key);
+            foreach (KeyShape key in extraKeys) CacheKey(key);
+            List<KeyShape> mapped = extraPage ? extraKeys : mainKeys;
+            // Pin the currently selected key before other labeled leaders.
+            foreach (AtlasBinding entry in focused)
+                if (entry.Main == m.SelectedKey &&
+                    IsMappedCode(mapped, entry.Main))
+                    calloutMatches.Add(entry);
+            foreach (AtlasBinding entry in focused)
+                if (entry.Main != m.SelectedKey &&
+                    IsMappedCode(mapped, entry.Main))
+                    calloutMatches.Add(entry);
+        }
+
+        private void CacheKey(KeyShape key) {
+            int count = Count(key.Code);
+            string label = Name(key.Name);
+            if (count > 1) label += " ×" + count;
+            else if (count == 1) label += " •";
+            keyLabels[key.Code] = label;
+            string tooltip;
+            keyTooltips.TryGetValue(key.Code, out tooltip);
+            keyContents[key.Code] = string.IsNullOrEmpty(tooltip)
+                ? EmptyKeyContent : new GUIContent("", tooltip);
         }
 
         private int Count(int main) {
@@ -343,7 +389,7 @@ namespace KeybindAtlas {
 
         private void DrawKey(KeyShape shape, AtlasViewModel m) {
             int n = Count(shape.Code);
-            bool highlighted = focused.Exists(x => x.Main == shape.Code);
+            bool highlighted = focusedKeys.Contains(shape.Code);
             bool selected = (m.Editing && m.DraftKey == shape.Code) ||
                 (!m.Editing && m.SelectedKey == shape.Code);
             AtlasRisk risk = Risk(shape.Code);
@@ -361,13 +407,14 @@ namespace KeybindAtlas {
             Outline(r, selected ? White :
                 n > 0 && !HasLoaded(shape.Code) ? Amber :
                 C(83, 98, 116), selected ? 2f : 1f);
-            string label = Name(shape.Name);
-            if (n > 1) label += " ×" + n;
-            else if (n == 1) label += " •";
+            string label;
+            if (!keyLabels.TryGetValue(shape.Code, out label))
+                label = Name(shape.Name);
             GUI.Label(r, label, label.Length > 7 ? tinyLabel : centeredLabel);
-            string tooltip;
-            keyTooltips.TryGetValue(shape.Code, out tooltip);
-            if (GUI.Button(r, new GUIContent("", tooltip ?? "未绑定"), Bare) &&
+            GUIContent content;
+            if (!keyContents.TryGetValue(shape.Code, out content))
+                content = EmptyKeyContent;
+            if (GUI.Button(r, content, Bare) &&
                 m.SelectKey != null) m.SelectKey(shape.Code);
         }
 
@@ -390,39 +437,20 @@ namespace KeybindAtlas {
             foreach (KeyShape shape in keys) DrawKey(shape, m);
         }
 
-        private List<AtlasBinding> CalloutBindings(AtlasViewModel m,
-            out int total) {
-            var matches = new List<AtlasBinding>();
-            List<KeyShape> keys = extraPage ? extraKeys : mainKeys;
-            // Pin the key currently being inspected at the top of page 1.
-            // All other bindings remain pageable; none are silently hidden.
-            foreach (AtlasBinding b in focused)
-                if (b.Main > 0 && b.Main == m.SelectedKey &&
-                    IsMappedCode(keys, b.Main)) matches.Add(b);
-            foreach (AtlasBinding b in focused)
-                if (b.Main > 0 && b.Main != m.SelectedKey &&
-                    IsMappedCode(keys, b.Main)) matches.Add(b);
-            total = matches.Count;
-            calloutPage = Mathf.Clamp(calloutPage, 0,
-                Math.Max(0, (total - 1) / 8));
-            int start = calloutPage * 8;
-            var page = new List<AtlasBinding>();
-            for (int i = start; i < total && page.Count < 8; i++)
-                page.Add(matches[i]);
-            return page;
-        }
-
         private static bool IsMappedCode(List<KeyShape> keys, int code) {
             foreach (KeyShape k in keys) if (k.Code == code) return true;
             return false;
         }
 
         private void DrawCallouts(AtlasViewModel m) {
-            int total;
-            List<AtlasBinding> bindings = CalloutBindings(m, out total);
+            int total = calloutMatches.Count;
+            calloutPage = Mathf.Clamp(calloutPage, 0,
+                Math.Max(0, (total - 1) / 8));
+            int start = calloutPage * 8;
+            int pageCount = Math.Min(8, total - start);
             List<KeyShape> keys = extraPage ? extraKeys : mainKeys;
-            for (int i = 0; i < bindings.Count; i++) {
-                AtlasBinding b = bindings[i];
+            for (int i = 0; i < pageCount; i++) {
+                AtlasBinding b = calloutMatches[start + i];
                 Rect target;
                 if (!IsMapped(keys, b.Main, out target)) continue;
                 bool top = i < 4;
@@ -451,7 +479,7 @@ namespace KeybindAtlas {
                 if (GUI.Button(card, GUIContent.none, Bare) &&
                     m.SelectBinding != null) m.SelectBinding(b.Id);
             }
-            if (total > bindings.Count) {
+            if (total > pageCount) {
                 Caption(new Rect(43,627,545,22),
                     "地图第 " + (calloutPage + 1) + " / " +
                     ((total + 7) / 8) + " 页 · 其余绑定也能点击键帽查看。",
@@ -517,7 +545,7 @@ namespace KeybindAtlas {
                 string item = options[i+pluginPage];
                 Rect row = new Rect(panel.x+6,panel.y+8+i*34,panel.width-12,30);
                 if (Click(row,Cut(item.Length>0?item:"全部插件",34),
-                    item==m.Plugin?Blue:Pane2,true,12)) {
+                    item==m.Plugin?Blue:Pane2,item==m.Plugin,12)) {
                     pluginMenu=false;
                     if (m.ChangePlugin!=null) m.ChangePlugin(item);
                 }
@@ -538,11 +566,12 @@ namespace KeybindAtlas {
             Caption(new Rect(919,106,290,29),
                 "KEY  " + AtlasScanner.Label(m.SelectedKey),
                 headingLabel);
-            var matching = new List<AtlasBinding>();
-            foreach (AtlasBinding entry in m.Entries)
-                if (entry.Main==m.SelectedKey) matching.Add(entry);
+            // The detail pane must obey the same search/plugin/risk filter
+            // as the keyboard and its labeled leaders.
+            List<AtlasBinding> matching = sidebarMatches;
             Caption(new Rect(920,143,315,24),
-                matching.Count + " 个绑定 · " + RiskText(Risk(m.SelectedKey)),
+                matching.Count + " 个匹配 / " + Count(m.SelectedKey) +
+                " 个占用 · " + RiskText(Risk(m.SelectedKey)),
                 mutedLabel);
             Fill(new Rect(917,179,318,1),Border);
             int visible=4;
@@ -573,6 +602,7 @@ namespace KeybindAtlas {
                         bindingPage+visible);
             }
             AtlasBinding bsel=m.Selected();
+            if (bsel != null && !matching.Contains(bsel)) bsel = null;
             if(bsel==null) {
                 Caption(new Rect(920,542,310,74),
                     "点击键帽，再选右侧动作，就能查看具体绑定；\n不会自动更改任何键位。",
@@ -588,10 +618,26 @@ namespace KeybindAtlas {
                     writable?Blue:Empty) && writable &&
                     m.BeginEdit!=null)m.BeginEdit();
             } else {
+                string staged = m.DraftMask < 0 ?
+                    "保留原有特殊修饰键" :
+                    AtlasScanner.Shortcut(m.DraftKey,
+                      bsel.IsShortcut ? AtlasModifierKeys.FromMask(m.DraftMask) :
+                      new int[0]);
                 Caption(new Rect(920,530,307,21),
-                    "暂存："+AtlasScanner.Shortcut(m.DraftKey,
-                      bsel.IsShortcut?AtlasModifierKeys.FromMask(m.DraftMask):
-                      new int[0]), mainLabel);
+                    "暂存：" + Cut(staged, 32), mainLabel);
+                // Right-side/unfamiliar modifier keys cannot be represented
+                // by our simple three toggles. Never silently rewrite them.
+                if (m.DraftMask < 0) {
+                    Caption(new Rect(919,555,316,28),
+                        "原配置包含特殊修饰键；默认原样保留", mutedLabel);
+                    if (Click(new Rect(917,590,152,31),
+                        "清空修饰键", Pane2) && m.ChangeMask != null)
+                        m.ChangeMask(0);
+                    if (Click(new Rect(1081,590,154,31),
+                        "取消", Pane2) && m.Cancel != null)
+                        m.Cancel();
+                    return;
+                }
                 int[] bits={2,1,4};
                 string[] labels={"Ctrl","Shift","Alt"};
                 for(int i=0;i<3;i++) {
