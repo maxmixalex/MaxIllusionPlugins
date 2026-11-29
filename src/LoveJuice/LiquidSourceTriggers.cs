@@ -73,6 +73,14 @@ namespace LoveJuice {
             return Math.Max(.003f, baseSag + wave + .010f * tearStretch * tearStretch);
         }
 
+        // Dedicated anal wetness is unavailable: use positive SkinEffects
+        // intimate wetness only during an actual anal-play loop.
+        internal static int AnalFluidLevel(int sex, bool analPlay,
+            bool activeLoop, int wetness) {
+            return sex == 1 && analPlay && activeLoop && wetness > 0
+                ? Math.Min(20, wetness) : 0;
+        }
+
         internal static int MalePreLevel(int sex, bool activeLoop, bool isPrimary,
             float gauge, float threshold) {
             return MalePreLevel(sex, false, activeLoop, isPrimary,

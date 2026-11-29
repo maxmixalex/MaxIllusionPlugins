@@ -3,18 +3,19 @@ using MaximumUI;
 
 namespace LoveJuice {
     internal sealed class LoveJuiceViewModel {
-        internal string Version = "0.4.0", Status = "就绪", Integration = "未连接";
-        internal string NativeSourceState = "原生物理源：未检查";
+        internal string Version = "0.4.2", Status = "就绪", Integration = "未连接";
+        internal string NativeSourceState = "液滴引擎：未检查";
+        internal string SourceExplanation = string.Empty;
         internal string CurrentAnimation = string.Empty;
         internal int SelectedFaceLevel = -1, SelectedBodyLevel = -1,
-            SelectedIntimateLevel = -1;
+            SelectedIntimateLevel = -1, SelectedAnalLevel = -1;
         internal bool SelectedMalePreReady;
-        internal bool Enabled, HasScene, Face, SalivaAnytime, ExperimentalSpheres, Body, Intimate, MalePre, Milk, Special, Collision;
+        internal bool Enabled, HasScene, Face, SalivaAnytime, ExperimentalSpheres, Body, Intimate, Anal, MalePre, Milk, Special, Collision;
         internal int ActorCount, ActiveParticles, MaximumParticles, PreviewChannel;
         internal string[] ActorNames = new string[0];
         internal int SelectedActorIndex = -1;
         internal float Interval, Gravity, Damping, Lifetime, Scale, LaunchSpeed, MilkThreshold, MalePreThreshold;
-        internal Action<bool> ChangeEnabled, ChangeFace, ChangeSalivaAnytime, ChangeExperimentalSpheres, ChangeBody, ChangeIntimate, ChangeMalePre, ChangeMilk,
+        internal Action<bool> ChangeEnabled, ChangeFace, ChangeSalivaAnytime, ChangeExperimentalSpheres, ChangeBody, ChangeIntimate, ChangeAnal, ChangeMalePre, ChangeMilk,
             ChangeSpecial, ChangeCollision;
         internal Action<int> ChangeMaximum, ChangePreviewChannel, SelectActor;
         internal Action<float> ChangeInterval, ChangeGravity, ChangeDamping,
@@ -25,10 +26,12 @@ namespace LoveJuice {
             return other != null && Version == other.Version && Status == other.Status &&
                 Integration == other.Integration &&
                 NativeSourceState == other.NativeSourceState &&
+                SourceExplanation == other.SourceExplanation &&
                 CurrentAnimation == other.CurrentAnimation &&
                 SelectedFaceLevel == other.SelectedFaceLevel &&
                 SelectedBodyLevel == other.SelectedBodyLevel &&
                 SelectedIntimateLevel == other.SelectedIntimateLevel &&
+                SelectedAnalLevel == other.SelectedAnalLevel &&
                 SelectedMalePreReady == other.SelectedMalePreReady &&
                 Enabled == other.Enabled &&
                 HasScene == other.HasScene && ActorCount == other.ActorCount &&
@@ -37,7 +40,8 @@ namespace LoveJuice {
                 SelectedActorIndex == other.SelectedActorIndex &&
                 SameNames(ActorNames, other.ActorNames) &&
                 Face == other.Face && SalivaAnytime == other.SalivaAnytime &&
-                ExperimentalSpheres == other.ExperimentalSpheres && Body == other.Body && Intimate == other.Intimate && MalePre == other.MalePre &&
+                ExperimentalSpheres == other.ExperimentalSpheres && Body == other.Body &&
+                Intimate == other.Intimate && Anal == other.Anal && MalePre == other.MalePre &&
                 Milk == other.Milk && Special == other.Special &&
                 Collision == other.Collision && Near(Interval, other.Interval) &&
                 Near(Gravity, other.Gravity) && Near(Damping, other.Damping) &&
@@ -78,7 +82,7 @@ namespace LoveJuice {
             var primary = new VStack(5f, "lovejuice-automatic-sources") {
                 new Label("自由 H 中自动运行。面板用于开关和诊断，不需要持续打开。",
                     "lovejuice-how-to") { WordWrap = true }.MinHeight(38f),
-                new Label("实际条件（仅有事件/状态时产生效果）",
+                new Label("自动滴落的条件与位置（按所选角色）",
                     "lovejuice-triggers-title").Height(26f),
                 new Label("所选角色实际读数：面部 " +
                     (m.SelectedFaceLevel < 0 ? "—" : m.SelectedFaceLevel.ToString()) +
@@ -86,26 +90,36 @@ namespace LoveJuice {
                     (m.SelectedBodyLevel < 0 ? "—" : m.SelectedBodyLevel.ToString()) +
                     " / 爱液 " +
                     (m.SelectedIntimateLevel < 0 ? "—" :
-                        m.SelectedIntimateLevel.ToString()),
+                        m.SelectedIntimateLevel.ToString()) +
+                    " / 肛门爱液 " +
+                    (m.SelectedAnalLevel < 0 ? "—" : m.SelectedAnalLevel.ToString()),
                     "lovejuice-live-readback") { WordWrap = true }.MinHeight(30f),
                 new Label(m.NativeSourceState, "lovejuice-native-host-state") {
                     WordWrap = true
-                }.MinHeight(30f),
+                }.MinHeight(24f),
+                new Label(m.SourceExplanation ?? string.Empty,
+                    "lovejuice-source-explanation") {
+                    WordWrap = true
+                }.MinHeight(100f),
                 new Checkbox("口部液滴（原生物理）", m.Face, m.ChangeFace, "lovejuice-face")
                     .Enabled(m.Enabled).Height(28f),
-                new Label("亲吻，或开启扩展后：口部动作 / 面部口水状态",
+                new Label("只读[Ex]口水状态；面部精液不是口水",
                     "lovejuice-saliva-condition").Height(26f),
                 new Checkbox("其他口部场景也允许", m.SalivaAnytime,
                     m.ChangeSalivaAnytime, "lovejuice-saliva-anytime")
                     .Enabled(m.Enabled && m.Face).Height(28f),
                 new Checkbox("身体液体", m.Body, m.ChangeBody,
                     "lovejuice-body").Enabled(m.Enabled).Height(28f),
-                new Label("原生身体 Siru 状态或 SkinEffects WetBody 等级变化/非零",
+                new Label("身体沾液或[Ex]湿身非零才滴落；无状态不产生",
                     "lovejuice-body-condition") { WordWrap = true }.MinHeight(33f),
-                new Checkbox("爱液", m.Intimate, m.ChangeIntimate,
+                new Checkbox("爱液（阴部）", m.Intimate, m.ChangeIntimate,
                     "lovejuice-intimate").Enabled(m.Enabled).Height(28f),
-                new Label("需要 SkinEffects 的 PussyJuiceBody 读数；没有则不自动产生",
-                    "lovejuice-intimate-condition") { WordWrap = true }.MinHeight(33f),
+                new Label("非肛交：[Ex]爱液非零，从阴部骨骼滴落",
+                    "lovejuice-intimate-condition") { WordWrap = true }.MinHeight(30f),
+                new Checkbox("肛门爱液", m.Anal, m.ChangeAnal,
+                    "lovejuice-anal").Enabled(m.Enabled).Height(28f),
+                new Label("肛交循环动作＋[Ex]爱液非零；需肛门骨骼",
+                    "lovejuice-anal-condition") { WordWrap = true }.MinHeight(30f),
                 new Checkbox("男性前液（代理条件）", m.MalePre,
                     m.ChangeMalePre, "lovejuice-male-pre")
                     .Enabled(m.Enabled).Height(28f),
@@ -189,12 +203,13 @@ namespace LoveJuice {
                         .Enabled(m.HasScene && m.ActorNames.Length > 0)
                         .ExpandWidth().Height(36f),
                 new HStack(5f) {
-                    new ComboBox<int>("来源", m.PreviewChannel,
-                        new[] {0, 1, 2, 4, 5, 6, 7},
-                        i => i == 0 ? "水" : i == 1 ? "口部" :
-                            i == 2 ? "身体" :
-                            i == 4 ? "乳液" : i == 5 ? "附加" :
-                            i == 6 ? "爱液" : "前液",
+                    new ComboBox<int>("测试类型", m.PreviewChannel,
+                        new[] {0, 1, 2, 4, 5, 6, 7, 8},
+                        i => i == 0 ? "普通水滴" : i == 1 ? "口部液滴" :
+                            i == 2 ? "身体液滴" :
+                            i == 4 ? "乳液" : i == 5 ? "Femboy 额外" :
+                            i == 6 ? "阴部爱液" : i == 7 ? "男性前液" :
+                            "肛门爱液",
                         m.ChangePreviewChannel, "lovejuice-preview-channel")
                         .Enabled(m.Enabled).ExpandWidth(),
                     new Button("测试", m.Preview, "lovejuice-emit")
