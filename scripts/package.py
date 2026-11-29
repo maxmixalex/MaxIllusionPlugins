@@ -18,6 +18,7 @@ PLUGINS = (
     "HSControl",
     "FemboyMode",
     "LoveJuice",
+    "KeybindAtlas",
 )
 GALLERY = "MaximumUIGallery"
 LIBRARIES = ("Common", "MaximumUI")

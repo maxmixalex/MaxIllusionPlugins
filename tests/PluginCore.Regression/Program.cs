@@ -40,6 +40,7 @@ internal static class Program {
             Run("Mouth pattern lock allows independent mouth openness changes", MouthPatternLockAllowsOpenChange);
             Run("Mouth openness lock restores game, blend and Studio state", MouthOpenLockRestoresState);
             Run("Mouth openness lock preserves ignore and active-slide exclusions", MouthOpenLockExclusions);
+            Run("KeybindAtlas exact and potential conflict classification", AtlasRulesRegression.RunAll);
             Run("Empty shortcut disables an existing binding", EmptyShortcutDisables);
             Run("Shortcut parsing is independent of Turkish casing", ShortcutCulture);
             Run("Zero-duration and identical-value transitions finish", ImmediateTransitionsComplete);

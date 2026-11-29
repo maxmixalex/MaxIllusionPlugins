@@ -42,3 +42,7 @@ changed by this fix.
 ## 0.2.9 — persistent SkinEffects shortcut collision fix
 
 The user's installed `MaxMixAlex.JuiceControl.cfg` was **still set to Alpha0** after v0.2.8 despite that version's migration check. SkinEffects uses Alpha0 for destructive `Clear all effects in H scene`. We now detect the actual main key (not KeyboardShortcut.Equals), migrate any Alpha0 binding to Ctrl+Shift+J, explicitly persist Config.Save(), and prevent live rebinding to Alpha0 from causing the collision again. No SkinEffects values are written by merely opening or closing the editor.
+
+## 0.2.10: no automatic key migration
+
+JuiceControl never automatically changes, migrates, or saves your shortcut. The default is the original single key `Alpha0`; a saved user binding remains whatever you chose. SkinEffects v2.1.2 also defaults its destructive H-scene clear-all action to `Alpha0`. **With both bindings active, pressing 0 can still clear Ex effects.** Use the separate KeybindAtlas (F10) to locate the collision and **explicitly** change one binding, or configure SkinEffects/JuiceControl through their original settings. We will not modify a user's previous `Ctrl+Shift+J` selection back to `Alpha0` automatically.
