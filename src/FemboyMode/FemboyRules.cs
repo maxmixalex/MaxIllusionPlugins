@@ -106,14 +106,13 @@ namespace FemboyMode
         {
             return visibleSon
                 ? new FluidClothingProfile {
-                    SpeedMultiplier = 1f, SpreadMultiplier = 1f,
-                    LocalPitchOffset = 0f, DownwardBlend = 0f
+                    SpeedMultiplier = 1.3f, SpreadMultiplier = 1f,
+                    LocalPitchOffset = 12f, DownwardBlend = 0f
                 }
                 : new FluidClothingProfile {
-                    // A hidden model must not keep the exposed shaft's
-                    // long ballistic arc. Low speed + near-vertical gravity
-                    // direction creates a short fabric-edge runoff.
-                    SpeedMultiplier = .14f, SpreadMultiplier = .4f,
+                    // A hidden model shares the exact glans-tip source,
+                    // but loses the exposed shaft's outward/upward arc.
+                    SpeedMultiplier = .18f, SpreadMultiplier = .35f,
                     LocalPitchOffset = 0f, DownwardBlend = .96f
                 };
         }

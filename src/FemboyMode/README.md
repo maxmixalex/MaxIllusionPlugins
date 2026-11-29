@@ -649,3 +649,8 @@ Suggested in-game test: change only Penis position, then only Balls rotation;
 save/reload, switch UncensorSelector model, restore neutral; then switch to Accessories
 and confirm vanilla gizmos work normally. Check H scenes with ABMX/BP enabled.
 CI compilation and headless rules do not replace Koikatsu runtime testing.
+
+
+## 0.6.13 — glans tip remains the origin in both states
+
+The previous concealed trajectory moved its spawn point from the actual glans tip to the shaft base, which was visibly incorrect. Both exposed and concealed states now keep the exact configured tip-bone offset. The native `visibleSon` flag directly selects the physics profile; top/bottom/underwear heuristics no longer override an explicitly visible shaft. Exposed releases regain a modest upward model-relative launch (12 degrees and a controlled speed increase), while concealed emissions keep low speed and a near-vertical trajectory. Test different animated poses and custom rigs in real Free H; headless vector rules alone cannot establish final visual correctness.

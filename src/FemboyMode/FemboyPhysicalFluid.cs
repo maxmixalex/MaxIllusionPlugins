@@ -281,18 +281,12 @@ namespace FemboyMode
             if (direction.sqrMagnitude < 0.000001f)
                 return;
             direction.Normalize();
-            // An exposed penis emits at the actual shaft end. Under a
-            // covering garment, move the source to the visible fabric
-            // edge instead of launching through the underlying mesh.
-            // This offset follows the character pose, not world space.
-            if (clothingConcealsTip && shaftRoot != null) {
-                // Concealed source starts near the base/fabric surface,
-                // NOT the invisible tip that could be centimetres away.
-                transform.position = shaftRoot.position +
-                    direction * .018f - actor.transform.up * .012f;
-            } else if (transform.parent != null) {
+            // Both visible and hidden anatomy MUST emit at the real glans
+            // tip (the configured cm_J_dan109_00 bone). Moving a hidden
+            // emitter to the shaft root caused an obvious wrong source.
+            // Only direction/velocity change with genital visibility.
+            if (transform.parent != null)
                 transform.localPosition = initialLocalOffset;
-            }
 
             // Concealed fluid is short runoff, almost vertical in world
             // gravity. In the exposed case retain full bone-relative aim.
@@ -754,93 +748,17 @@ namespace FemboyMode
                         owner.flags != null && owner.flags.isAnalPlay));
         }
 
-        private int ExposureSignature()
-        {
-            if (character == null || character.fileStatus == null)
-                return -1;
-            int value = character.fileStatus.visibleSon ? 1 : 0;
-            value |= character.notBot ? 2 : 0;
-            value |= character.notShorts ? 4 : 0;
-            value |= character.notBra ? 8 : 0;
-            byte[] states = character.fileStatus.clothesState;
-            if (states != null)
-                for (int i = 0; i <= 3 && i < states.Length; i++)
-                    value |= (states[i] & 3) << (4 + i * 2);
-            return value;
+        private int ExposureSignature() {
+            // The explicit native anatomical visibility switch is the
+            // authority. Garment-slot guesses can falsely classify a
+            // visible shaft as concealed even when its mesh is shown.
+            return character == null || character.fileStatus == null ? -1 :
+                (character.fileStatus.visibleSon ? 1 : 0);
         }
 
-        private bool ActiveAccessoryUnderwearCovers()
-        {
-            if (character == null || character.objAccessory == null ||
-                character.fileStatus == null)
-                return false;
-            Vector3 surface = axis != null ? axis.transform.position :
-                character.transform.position;
-            GameObject[] accessories = character.objAccessory;
-            bool[] shown = character.fileStatus.showAccessory;
-            for (int i = 0; i < accessories.Length; i++)
-            {
-                GameObject obj = accessories[i];
-                if (obj == null || !obj.activeInHierarchy ||
-                    (shown != null && i < shown.Length && !shown[i]))
-                    continue;
-                bool recognized = FemboyRules.IsUnderwearAccessoryName(obj.name);
-                Renderer[] renderers = obj.GetComponentsInChildren<Renderer>(true);
-                foreach (Renderer renderer in renderers)
-                {
-                    if (renderer == null || !renderer.enabled ||
-                        (!(renderer is MeshRenderer) &&
-                         !(renderer is SkinnedMeshRenderer)))
-                        continue;
-                    if (!recognized &&
-                        !FemboyRules.IsUnderwearAccessoryName(renderer.name))
-                        continue;
-                    // Only an actual visible panty/bodysuit close to the
-                    // emission surface counts as covering fabric. Hair,
-                    // jewelry and moved-away accessories cannot suppress
-                    // the exposed trajectory just because their name is
-                    // suggestive.
-                    Vector3 nearest = renderer.bounds.ClosestPoint(surface);
-                    if ((nearest - surface).sqrMagnitude < .065f * .065f)
-                        return true;
-                }
-            }
-            return false;
-        }
-
-        private bool IsAnatomyVisible()
-        {
-            if (character == null || character.fileStatus == null ||
-                character.fileStatus.clothesState == null)
-                return false;
-
-            byte[] state = character.fileStatus.clothesState;
-            GameObject[] clothes = character.objClothes;
-            bool onePiece = character.notBot && state.Length > 0 &&
-                state[0] != 3 && clothes != null && clothes.Length > 0 &&
-                clothes[0] != null;
-            bool bottom = state.Length > 1 && state[1] == 0 &&
-                clothes != null && clothes.Length > 1 &&
-                clothes[1] != null;
-            bool underwear = state.Length > 3 &&
-                clothes != null && clothes.Length > 3 &&
-                clothes[3] != null && state[3] == 0;
-            // Bra-based integrated underwear has no separate shorts
-            // GameObject. Treat its native worn state as covering fabric.
-            if (!underwear && character.notShorts && state.Length > 2 &&
-                state[2] == 0 && clothes != null &&
-                clothes.Length > 2 && clothes[2] != null)
-                underwear = true;
-            // Full-body outfit can also include the bra/shorts surfaces.
-            if (!underwear && character.notBra && character.notShorts &&
-                clothes != null && clothes.Length > 0 &&
-                clothes[0] != null && state[0] == 0)
-                underwear = true;
-
-            return FemboyRules.IsGenitalExposureEnabled(
-                character.fileStatus.visibleSon,
-                onePiece, bottom, underwear,
-                ActiveAccessoryUnderwearCovers());
+        private bool IsAnatomyVisible() {
+            return character != null && character.fileStatus != null &&
+                character.fileStatus.visibleSon;
         }
 
         private void ApplyLaunchPhysics()
@@ -853,9 +771,9 @@ namespace FemboyMode
             bool visible = IsAnatomyVisible();
             FemboyRules.FluidClothingProfile profile =
                 FemboyRules.FluidProfileForVisibility(visible);
-            // Genital visibility is authoritative even when no separate
-            // underwear asset exists (bodysuits and one-piece swimsuits).
-            // Keep pitch relative to the shaft's animated bone frame.
+            // Native visibleSon explicitly chooses the two trajectories:
+            // shown = a forward/upward native arc; hidden = low-energy
+            // gravity runoff. Both use the same tip-bone origin.
             float speed = Mathf.Clamp(FemboyModePlugin.FluidLaunchSpeed.Value *
                 profile.SpeedMultiplier, 0.1f, 4f);
             float spread = Mathf.Clamp(FemboyModePlugin.FluidSpread.Value *
@@ -920,9 +838,8 @@ namespace FemboyMode
                             "Fluid trajectory exposure changed " +
                             oldExposed + " -> " + appliedVisibleSon +
                             " / visibleSon=" + character.fileStatus.visibleSon +
-                            " / notBot=" + character.notBot +
-                            " / notShorts=" + character.notShorts +
-                            " / cloth state=" + appliedExposureSignature);
+                            " / source=glans-tip, profile=" +
+                            appliedExposureSignature);
                 }
                 int before = privateSourceRoot == null ? -1 :
                     privateSourceRoot.transform.childCount;

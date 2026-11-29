@@ -122,11 +122,12 @@ internal static class Program
               hiddenAnatomy.SpreadMultiplier < shownAnatomy.SpreadMultiplier &&
               hiddenAnatomy.DownwardBlend >= .95f,
               "concealed anatomy launches slowly and almost straight down");
-        Check(shownAnatomy.SpeedMultiplier == 1f &&
+        Check(shownAnatomy.SpeedMultiplier > 1f &&
+              shownAnatomy.SpeedMultiplier < 2f &&
               shownAnatomy.SpreadMultiplier == 1f &&
-              shownAnatomy.LocalPitchOffset == 0f &&
+              shownAnatomy.LocalPitchOffset >= 10f &&
               shownAnatomy.DownwardBlend == 0f,
-              "visible penis preserves normal shaft-relative parabola");
+              "visible genital state restores a raised model-relative parabola");
         // The live visibleSon flag is independent of any single shorts slot:
         // a covered one-piece outfit does not become naked when shorts are absent.
 
