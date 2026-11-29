@@ -191,7 +191,7 @@ namespace KeybindAtlas {
         }
 
         private void Recalculate(AtlasViewModel m) {
-            if (Object.ReferenceEquals(previousModel, m)) return;
+            if (object.ReferenceEquals(previousModel, m)) return;
             previousModel = m;
             counts.Clear();
             riskByKey.Clear();
@@ -554,8 +554,8 @@ namespace KeybindAtlas {
                     focused.Count + " 个匹配设置 / " + m.Entries.Count +
                     " 个已发现键位 · 按住鼠标悬停可查看提示",
                     mutedLabel);
-                DrawCallouts(m);
                 DrawKeyboard(m);
+                DrawCallouts(m);
                 DrawSidebar(m);
                 DrawFooter(m);
                 DrawPluginMenu(m);
