@@ -67,3 +67,8 @@ Output: `bin/Release/HSControl/KK_HSControl.dll`, with the same-build `MaximumUI
 ## Native Aibu input ownership revision
 
 HSControl no longer synthesizes HandCtrl.action, actionUseItem, HFlag.DragStart/FinishDrag, or gauge increments. It only adjusts speed during an already-active native Aibu interaction. This avoids forcibly locking the original body-part selector and removes the synthetic hand-motion restarts; the game's own gauge remains authoritative. Native finishing can still trigger once at the real gauge threshold. Verify with actual H scenes and different input devices.
+
+
+## 0.1.8 — native automatic caress restored
+
+0.1.7 accidentally disabled automatic caress entirely: it only modified speed when the native hand was already running, but never initiated a contact. This release restores one native DragStart for an actually available Aibu area and owns only the exact action created. A continuous segment never calls DragStart or FinishDrag per frame, yields immediately on mouse/secondary-hand input and waits a cooldown before acquiring again. The original game's body-part selection is never restored to a stale slot, and only a bounded fallback assists stalled gauge progression.

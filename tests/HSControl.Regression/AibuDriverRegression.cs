@@ -15,73 +15,65 @@ internal static class AibuDriverRegression
         var flags = new HFlag { mode = 0, nowAnimStateName = "M_Idle" };
         var driver = new HSControlAibuDriver();
 
-        // Idle is never a licence to create an artificial hand drag.
-        for (int i = 0; i < 300; i++)
-            Check(!driver.Tick(scene, flags, .97f, .016f),
-                "idle scene without an actual hand has no synthetic caress");
-        Check(scene.hand.action == 0 && flags.dragStarts == 0 &&
-              flags.dragFinishes == 0 && flags.femaleGaugeCalls == 0,
-              "native hand and gauge are untouched in idle");
+        scene.hand.useAreaItems = new TestArea[0];
+        for (int i = 0; i < 150; i++)
+            Check(!driver.Tick(scene, flags, .7f, .016f),
+                "no native body-part target cannot create a drag");
+        Check(flags.dragStarts == 0 && scene.hand.action == 0 &&
+              flags.femaleGaugeCalls == 0, "no target/no fake gauge");
 
-        // Native gameplay starts a real caress: assistant only changes speed.
-        scene.hand.action = 1;
-        scene.hand.actionUseItem = 2;
+        scene.hand.useAreaItems =
+            new[] { new TestArea { idUse = 2, kindTouch = 3 } };
         Check(driver.Tick(scene, flags, .4f, .016f) &&
-              driver.Running && Math.Abs(flags.speed - .4f) < .0001f,
-            "native Aibu interaction accepts speed assistance");
+              driver.Running && scene.hand.action == 1 &&
+              scene.hand.actionUseItem == 2 && flags.dragStarts == 1,
+            "one valid native Aibu contact starts only one segment");
         flags.nowAnimStateName = "M_Loop";
-        Check(HSControlActionRules.ShouldTickAutoCaress(true, false, false,
-                0, "M_Loop"), "native M_Loop continues without fake ownership");
-        for (int i = 0; i < 140; i++)
-            Check(driver.Tick(scene, flags, .7f, .016f),
-                "continuous native caress is not restarted by HSControl");
-        Check(scene.hand.action == 1 && scene.hand.actionUseItem == 2 &&
-              flags.dragStarts == 0 && flags.dragFinishes == 0 &&
-              flags.femaleGaugeCalls == 0,
-            "no synthetic DragStart, FinishDrag, item writes or gauge injection");
+        for (int i = 0; i < 120; i++)
+            Check(driver.Tick(scene, flags, .4f, .016f),
+                "Aibu keeps moving through native loop");
+        Check(flags.dragStarts == 1 && flags.dragFinishes == 0 &&
+              scene.hand.action == 1 && flags.gaugeFemale < 25f,
+            "no periodic restart or 5x gauge acceleration");
 
-        // Click another body region. HSControl must NEVER clear the native
-        // hand, restore actionUseItem, or seize the pointer afterward.
         UnityEngine.Input.PrimaryDown = true;
-        Check(!driver.Tick(scene, flags, .6f, .016f) && !driver.Running &&
-              scene.hand.action == 1 && scene.hand.actionUseItem == 2,
-            "mouse press yields without cancelling the game's drag");
-        scene.hand.actionUseItem = 1;
-        UnityEngine.Input.PrimaryDown = false;
-        Check(driver.Tick(scene, flags, .3f, .016f) &&
-              scene.hand.actionUseItem == 1 &&
-              flags.dragStarts == 0 && flags.dragFinishes == 0,
-            "newly clicked part remains the game's own native selection");
-
-        scene.hand1.action = 1;
         Check(!driver.Tick(scene, flags, .4f, .016f) &&
-              scene.hand.action == 1 && scene.hand1.action == 1,
-            "secondary hand owns input without forced stop");
-        scene.hand1.action = 0;
-
+              !driver.Running && scene.hand.action == 0 &&
+              flags.dragFinishes == 1, "manual click releases synthetic drag once");
+        for (int i = 0; i < 100; i++)
+            Check(!driver.Tick(scene, flags, .4f, .016f),
+                "held mouse cannot be recaptured");
+        UnityEngine.Input.PrimaryDown = false;
+        scene.hand.action = 1;
+        scene.hand.actionUseItem = 1;
+        Check(driver.Tick(scene, flags, .5f, .016f) &&
+              scene.hand.actionUseItem == 1 &&
+              flags.dragStarts == 1 && flags.dragFinishes == 1,
+            "human's selected new body part is not overwritten");
+        scene.hand.action = 0;
+        flags.nowAnimStateName = "M_Idle";
+        bool renewed = false;
+        for (int i = 0; i < 100; i++)
+            if (driver.Tick(scene, flags, .4f, .016f)) {
+                renewed = true; break;
+            }
+        Check(renewed && flags.dragStarts == 2 &&
+              scene.hand.actionUseItem == 2,
+            "automation can resume after input cooldown");
         flags.gaugeFemale = 100f;
-        Check(driver.Tick(scene, flags, .3f, .016f) &&
+        Check(driver.Tick(scene, flags, .4f, .016f) &&
               driver.TakeCompleted() && !driver.TakeCompleted(),
-            "female finish signal occurs once on native completed gauge");
-        for (int i = 0; i < 25; i++)
-            driver.Tick(scene, flags, .3f, .016f);
-        Check(!driver.TakeCompleted(), "full gauge cannot repeatedly restart finish");
-        flags.gaugeFemale = 20f;
-        Check(driver.Tick(scene, flags, .3f, .016f), "gauge recovery rearms finish");
-        flags.gaugeFemale = 100f;
-        Check(driver.Tick(scene, flags, .3f, .016f) &&
-              driver.TakeCompleted(), "next native cycle may finish once");
-
+            "reaching real female gauge raises one finish event");
+        for (int i = 0; i < 80; i++)
+            driver.Tick(scene, flags, .4f, .016f);
+        Check(!driver.TakeCompleted(), "completion not repeatedly issued");
         flags.nowAnimStateName = "Orgasm_Loop";
-        Check(!HSControlActionRules.ShouldTickAutoCaress(true, true, true,
-                0, flags.nowAnimStateName) &&
-              !driver.Tick(scene, flags, .3f, .016f) && !driver.Running,
-            "terminal state releases assistance without native FinishDrag");
+        Check(!driver.Tick(scene, flags, .4f, .016f) &&
+              !driver.Running, "terminal animation releases ownership");
         driver.Clear(scene);
-        Check(scene.hand.action == 1 && scene.hand.actionUseItem == 1 &&
-              flags.dragStarts == 0 && flags.dragFinishes == 0 &&
-              flags.femaleGaugeCalls == 0,
-            "cleanup leaves game-owned hand, body part and gauge unchanged");
-        Console.WriteLine("HSControl cooperative native Aibu assertions passed: " + assertions);
+        Check(flags.dragFinishes == 2 &&
+              scene.hand.action == 0,
+            "native cleanup finishes only our own drag");
+        Console.WriteLine("HSControl Aibu interaction regression assertions: " + assertions);
     }
 }

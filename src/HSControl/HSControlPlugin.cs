@@ -20,7 +20,7 @@ namespace HSControl
     public sealed class HSControlPlugin : BaseUnityPlugin
     {
         public const string GUID = "MaxMixAlex.HSControl";
-        public const string Version = "0.1.7";
+        public const string Version = "0.1.8";
         private const string MountId = GUID + ".window";
         internal static HSControlPlugin Instance;
         private readonly HSControlMotionEngine motion = new HSControlMotionEngine(Environment.TickCount);
@@ -117,15 +117,14 @@ namespace HSControl
             bool canDrive = autoAllowed && motion.Step(Time.deltaTime,
                 hmode, state, flags.rely,
                 flags.gaugeMale, flags.gaugeFemale, config);
-            // HandCtrl owns native Aibu contact, body-part clicks and gauge.
-            // HSControl only assists speed while an actual native hand
-            // already holds a valid Aibu motion; no artificial DragStart or
-            // FemaleGaugeUp is allowed (both caused restart/twitch).
+            // Aibu starts a native drag exactly once when a real body-part
+            // target is available, then runs continuously. Manual clicks
+            // take priority and release only our synthetic interaction.
             if (HSControlActionRules.ShouldTickAutoCaress(
                     autoAllowed, canDrive, aibu.Running, hmode, state) &&
                 (config.Mode != 0 || config.ManualOverride)) {
-                // Native M_Loop continues uninterrupted, while a click or
-                // body-part switch is never commandeered by this plugin.
+                // Never stop/restart every frame. The scene-owned driver
+                // respects active mouse and both hand controllers.
                 aibu.Tick(scene, flags, motion.Current, Time.deltaTime);
                 if (aibu.TakeCompleted() && autoFemaleFinish.Value) {
                     bool entered = HSControlNativeActions.TryStartAibuFemaleFinish(scene);
