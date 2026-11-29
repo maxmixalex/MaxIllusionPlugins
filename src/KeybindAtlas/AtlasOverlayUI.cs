@@ -283,8 +283,30 @@ namespace KeybindAtlas {
             if (key.StartsWith("Keypad")) return "N" + key.Substring(6);
             switch (key) {
                 case "Escape": return "ESC";
-                case "BackQuote": return "~";
+                case "BackQuote": return "`";
                 case "Backspace": return "BKSP";
+                case "Tab": return "TAB";
+                case "Minus": return "-";
+                case "Equals": return "=";
+                case "LeftBracket": return "[";
+                case "RightBracket": return "]";
+                case "Backslash": return "\\";
+                case "Semicolon": return ";";
+                case "Quote": return "'";
+                case "Comma": return ",";
+                case "Period": return ".";
+                case "Slash": return "/";
+                case "Insert": return "INS";
+                case "Delete": return "DEL";
+                case "Home": return "HOME";
+                case "End": return "END";
+                case "Numlock": return "NUM";
+                case "KeypadDivide": return "N/";
+                case "KeypadMultiply": return "N*";
+                case "KeypadMinus": return "N-";
+                case "KeypadPlus": return "N+";
+                case "KeypadPeriod": return "N.";
+                case "KeypadEnter": return "N↵";
                 case "LeftControl": case "RightControl": return "CTRL";
                 case "LeftShift": case "RightShift": return "SHIFT";
                 case "LeftAlt": case "RightAlt": return "ALT";
@@ -372,9 +394,14 @@ namespace KeybindAtlas {
             out int total) {
             var matches = new List<AtlasBinding>();
             List<KeyShape> keys = extraPage ? extraKeys : mainKeys;
+            // Pin the key currently being inspected at the top of page 1.
+            // All other bindings remain pageable; none are silently hidden.
             foreach (AtlasBinding b in focused)
-                if (b.Main > 0 && IsMappedCode(keys,b.Main))
-                    matches.Add(b);
+                if (b.Main > 0 && b.Main == m.SelectedKey &&
+                    IsMappedCode(keys, b.Main)) matches.Add(b);
+            foreach (AtlasBinding b in focused)
+                if (b.Main > 0 && b.Main != m.SelectedKey &&
+                    IsMappedCode(keys, b.Main)) matches.Add(b);
             total = matches.Count;
             calloutPage = Mathf.Clamp(calloutPage, 0,
                 Math.Max(0, (total - 1) / 8));
@@ -623,7 +650,7 @@ namespace KeybindAtlas {
                 DrawHeader(m);
                 Caption(new Rect(32,87,824,22),
                     focused.Count + " 个匹配设置 / " + m.Entries.Count +
-                    " 个已发现键位 · 按住鼠标悬停可查看提示",
+                    " 个已发现键位 · 悬停键帽即可查看对应动作",
                     mutedLabel);
                 DrawKeyboard(m);
                 DrawCallouts(m);
