@@ -27,7 +27,7 @@ namespace MaximumUIGallery {
                 false, "One-time upgrade of the old default F10; custom bindings are preserved.");
             if (!migrated.Value) {
                 if (shortcut.Value.MainKey == KeyCode.F10 &&
-                    shortcut.Value.Modifiers.Length == 0) {
+                    !shortcut.Value.Modifiers.GetEnumerator().MoveNext()) {
                     shortcut.Value = new KeyboardShortcut(KeyCode.Insert);
                     Logger.LogInfo("Gallery: migrated former F10 default to Insert.");
                 }
