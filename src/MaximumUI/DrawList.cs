@@ -43,8 +43,12 @@ namespace MaximumUI {
         // of commands on every Repaint. Only used by renderer-owned scratch
         // lists; public DrawList instances are never pooled.
         private readonly List<DrawCommand> retained = new List<DrawCommand>();
+        private List<MuiVec2[]> retainedPoints;
+        private int retainedPointCount;
         private int nextRetained;
         private const int MaximumRecycledCommands = 4096;
+        private const int MaximumRecycledPoints = 16384;
+        private const int MaximumPointsPerCommand = 2048;
         public TextFormat DefaultTextFormat;
 
         public DrawList() : this(false) { }
@@ -61,6 +65,22 @@ namespace MaximumUI {
             if (slot < retained.Count) return retained[slot];
             DrawCommand result = new DrawCommand();
             if (slot < MaximumRecycledCommands) retained.Add(result);
+            return result;
+        }
+
+        private MuiVec2[] RentPoints(int count) {
+            int slot = nextRetained - 1;
+            if (!reusable || slot < 0 || slot >= MaximumRecycledCommands || count > MaximumPointsPerCommand)
+                return new MuiVec2[count];
+            if (retainedPoints == null) retainedPoints = new List<MuiVec2[]>();
+            while (retainedPoints.Count <= slot) retainedPoints.Add(null);
+            MuiVec2[] previous = retainedPoints[slot];
+            if (previous != null && previous.Length == count) return previous;
+            int previousCount = previous == null ? 0 : previous.Length;
+            if (retainedPointCount - previousCount + count > MaximumRecycledPoints) return new MuiVec2[count];
+            MuiVec2[] result = new MuiVec2[count];
+            retainedPoints[slot] = result;
+            retainedPointCount += count - previousCount;
             return result;
         }
 
@@ -134,11 +154,14 @@ namespace MaximumUI {
         public void Polyline(IList<MuiVec2> points, MuiColor color, float thickness, bool closed) {
             if (points == null || points.Count == 0) return;
 
-            MuiVec2[] copy = new MuiVec2[points.Count + (closed && points.Count > 1 ? 1 : 0)];
+            DrawCommand command = RentCommand();
+            // The renderer owns reusable lists exclusively. Preserve exact
+            // array lengths and copying, while retaining only a bounded set of
+            // value-type buffers; public DrawLists still own fresh snapshots.
+            MuiVec2[] copy = RentPoints(points.Count + (closed && points.Count > 1 ? 1 : 0));
             for (int i = 0; i < points.Count; i++) copy[i] = points[i];
             if (copy.Length > points.Count) copy[copy.Length - 1] = points[0];
 
-            DrawCommand command = RentCommand();
             command.Type = DrawCommandType.Polyline;
             command.Points = copy;
             command.Color = color;
@@ -256,7 +279,7 @@ namespace MaximumUI {
             clone.TextFormat = source.TextFormat;
 
             if (source.Points != null) {
-                clone.Points = new MuiVec2[source.Points.Length];
+                clone.Points = RentPoints(source.Points.Length);
                 for (int i = 0; i < source.Points.Length; i++) clone.Points[i] = Offset(source.Points[i], offset);
             }
 

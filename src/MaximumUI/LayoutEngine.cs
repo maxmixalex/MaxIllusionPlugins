@@ -17,18 +17,41 @@ namespace MaximumUI {
         }
 
         public LayoutNode Layout(Widget widget, MuiRect viewport, string rootPath) {
-            LayoutNode node = Measure(widget, new LayoutConstraints(0f, viewport.Width, 0f, viewport.Height), rootPath);
+            return Layout(widget, viewport, rootPath, null);
+        }
+
+        internal LayoutNode Layout(Widget widget, MuiRect viewport, string rootPath, LayoutNode reusable) {
+            return Layout(widget, viewport, rootPath, reusable, null);
+        }
+
+        internal LayoutNode Layout(Widget widget, MuiRect viewport, string rootPath, LayoutNode reusable, LayoutConstraints constraints) {
+            if (metrics.TextMeasurementBoundary != null) metrics.TextMeasurementBoundary();
+            if (constraints == null) constraints = new LayoutConstraints(0f, viewport.Width, 0f, viewport.Height);
+            else {
+                constraints.MinWidth = constraints.MinHeight = 0f;
+                constraints.MaxWidth = viewport.Width;
+                constraints.MaxHeight = viewport.Height;
+            }
+            LayoutNode node = Measure(widget, constraints, rootPath, reusable);
             Arrange(node, viewport);
             return node;
         }
 
         public LayoutNode Measure(Widget widget, LayoutConstraints constraints, string path) {
-            LayoutNode node = new LayoutNode {
-                Widget = widget,
-                Path = path ?? string.Empty
-            };
+            if (metrics.TextMeasurementBoundary != null) metrics.TextMeasurementBoundary();
+            return Measure(widget, constraints, path, null);
+        }
+
+        private LayoutNode Measure(Widget widget, LayoutConstraints constraints, string path, LayoutNode reusable) {
+            LayoutNode node = reusable ?? new LayoutNode();
+            node.ReuseChildPaths = string.Equals(node.Path, path ?? string.Empty, StringComparison.Ordinal);
+            if (!node.ReuseChildPaths) node.Path = path ?? string.Empty;
+            node.Widget = widget;
+            node.Rect = new MuiRect();
+            node.ScrollMeasureWidth = node.ScrollWideMeasureWidth = node.ScrollWideContentHeight = 0f;
 
             if (widget == null || widget is EmptyWidget) {
+                node.Children.Clear();
                 node.DesiredSize = new MuiVec2(0f, 0f);
                 return node;
             }
@@ -54,7 +77,10 @@ namespace MaximumUI {
             else if (widget is Tabs) MeasureTabs(node, (Tabs)widget, constraints);
             else if (widget is Tab) MeasureVStack(node, widget, 0f, constraints);
             else if (widget is MenuBar) MeasureMenuBar(node, (MenuBar)widget, constraints);
-            else MeasureLeaf(node, widget, constraints);
+            else {
+                node.Children.Clear();
+                MeasureLeaf(node, widget, constraints);
+            }
 
             node.DesiredSize = ApplyHints(widget.Layout, node.DesiredSize, constraints);
             return node;
@@ -230,7 +256,6 @@ namespace MaximumUI {
         }
 
         private void MeasureScrollContent(LayoutNode node, ScrollView scrollView, float width) {
-            node.Children.Clear();
             node.ScrollMeasureWidth = width;
             MeasureChildren(node, scrollView, new LayoutConstraints(0f, width, 0f, float.PositiveInfinity), true);
         }
@@ -259,7 +284,7 @@ namespace MaximumUI {
             if (foldout.Open) {
                 LayoutConstraints childConstraints = ShrinkConstraints(constraints, metrics.FoldoutIndent, metrics.RowHeight);
                 MeasureChildren(node, foldout, childConstraints, true);
-            }
+            } else node.Children.Clear();
 
             MuiVec2 content = MeasureStackSize(node, 0f);
             float width = Math.Max(MeasureText(foldout.Label) + 24f, content.X + metrics.FoldoutIndent);
@@ -271,7 +296,7 @@ namespace MaximumUI {
             if (header.Open) {
                 LayoutConstraints childConstraints = ShrinkConstraints(constraints, metrics.FoldoutIndent, metrics.RowHeight);
                 MeasureChildren(node, header, childConstraints, true);
-            }
+            } else node.Children.Clear();
 
             MuiVec2 content = MeasureStackSize(node, 0f);
             float width = Math.Max(MeasureText(header.Label) + 28f, content.X + metrics.FoldoutIndent);
@@ -281,6 +306,7 @@ namespace MaximumUI {
 
         private void MeasureClosableCollapsingHeader(LayoutNode node, ClosableCollapsingHeader header, LayoutConstraints constraints) {
             if (!header.Visible) {
+                node.Children.Clear();
                 node.DesiredSize = new MuiVec2(0f, 0f);
                 return;
             }
@@ -288,7 +314,7 @@ namespace MaximumUI {
             if (header.Open) {
                 LayoutConstraints childConstraints = ShrinkConstraints(constraints, metrics.FoldoutIndent, metrics.RowHeight);
                 MeasureChildren(node, header, childConstraints, true);
-            }
+            } else node.Children.Clear();
 
             MuiVec2 content = MeasureStackSize(node, 0f);
             float width = Math.Max(MeasureText(header.Label) + 48f, content.X + metrics.FoldoutIndent);
@@ -300,7 +326,7 @@ namespace MaximumUI {
             if (treeNode.Open && !treeNode.Leaf) {
                 LayoutConstraints childConstraints = ShrinkConstraints(constraints, metrics.FoldoutIndent, metrics.RowHeight);
                 MeasureChildren(node, treeNode, childConstraints, true);
-            }
+            } else node.Children.Clear();
 
             MuiVec2 content = MeasureStackSize(node, 0f);
             float width = Math.Max(MeasureText(treeNode.Label) + 28f, content.X + metrics.FoldoutIndent);
@@ -309,11 +335,13 @@ namespace MaximumUI {
         }
 
         private void MeasureTreeLeaf(LayoutNode node, TreeLeaf treeLeaf, LayoutConstraints constraints) {
+            node.Children.Clear();
             float width = MeasureText(treeLeaf.Label) + 28f;
             node.DesiredSize = new MuiVec2(width, metrics.RowHeight);
         }
 
         private void MeasureTabs(LayoutNode node, Tabs tabs, LayoutConstraints constraints) {
+            int measured = 0;
             int visibleCount = CountVisibleTabs(tabs);
             int selected = Clamp(tabs.SelectedIndex, 0, Math.Max(0, visibleCount - 1));
             int tabOrdinal = 0;
@@ -325,15 +353,17 @@ namespace MaximumUI {
                     continue;
                 }
 
-                node.Children.Add(Measure(tabs.Children[i], constraints, JoinPath(node.Path, i)));
+                MeasureChild(node, tabs.Children[i], constraints, measured++, i);
                 break;
             }
+            node.TrimChildren(measured);
 
             MuiVec2 content = MeasureStackSize(node, 0f);
             node.DesiredSize = new MuiVec2(Math.Max(content.X, 80f), metrics.RowHeight + content.Y);
         }
 
         private void MeasureMenuBar(LayoutNode node, MenuBar menuBar, LayoutConstraints constraints) {
+            node.Children.Clear();
             float width = constraints.MaxWidth > 0f && !float.IsInfinity(constraints.MaxWidth) ? constraints.MaxWidth : 160f;
             node.DesiredSize = new MuiVec2(width, metrics.RowHeight);
         }
@@ -393,7 +423,9 @@ namespace MaximumUI {
                 System.Collections.IEnumerable items = segmented.SegmentItems;
                 if (items != null) {
                     foreach (object item in items) {
-                        width += Math.Max(32f, MeasureText(segmented.GetSegmentText(item)) + 18f);
+                        string text = segmented.GetSegmentText(item);
+                        if (metrics.TextMeasurementBoundary != null) metrics.TextMeasurementBoundary();
+                        width += Math.Max(32f, MeasureText(text) + 18f);
                         count++;
                     }
                 }
@@ -456,7 +488,9 @@ namespace MaximumUI {
                 height = metrics.RowHeight * (Math.Max(1, ThemeEditorTokens.VisibleRowCount(editor)) + (editor.ShowTitle ? 1 : 0)) + 6f;
             } else if (widget is IComboBoxWidget) {
                 IComboBoxWidget combo = (IComboBoxWidget)widget;
-                width = MeasureText(combo.GetComboText(combo.ComboValue)) + 32f;
+                string text = combo.GetComboText(combo.ComboValue);
+                if (metrics.TextMeasurementBoundary != null) metrics.TextMeasurementBoundary();
+                width = MeasureText(text) + 32f;
                 if (!string.IsNullOrEmpty(combo.ComboLabel)) {
                     width += (combo.ComboLabelWidth > 0f ? combo.ComboLabelWidth : 72f) + 6f;
                 }
@@ -834,6 +868,7 @@ namespace MaximumUI {
         }
 
         private void MeasureChildren(LayoutNode node, Widget widget, LayoutConstraints constraints, bool includeAll) {
+            int measured = 0;
             bool hasDialogs = false;
             for (int i = 0; i < widget.Children.Count; i++) {
                 Widget child = widget.Children[i];
@@ -843,20 +878,33 @@ namespace MaximumUI {
                     hasDialogs = true;
                     continue;
                 }
-                node.Children.Add(Measure(child, constraints, JoinPath(node.Path, i)));
+                MeasureChild(node, child, constraints, measured++, i);
             }
 
             // Dialogs render in the overlay layer. Retain their layout/input nodes,
             // after the normal-flow children, without using a pane's constraints or
             // a scroll view's unbounded height. Paths still use declaration indices.
-            if (!hasDialogs) return;
+            if (!hasDialogs) {
+                node.TrimChildren(measured);
+                return;
+            }
             for (int i = 0; i < widget.Children.Count; i++) {
                 Dialog dialog = widget.Children[i] as Dialog;
                 if (dialog == null) continue;
                 LayoutConstraints dialogConstraints = new LayoutConstraints(0f, Math.Max(1f, dialog.Width),
                     0f, Math.Max(1f, dialog.Height));
-                node.Children.Add(Measure(dialog, dialogConstraints, JoinPath(node.Path, i)));
+                MeasureChild(node, dialog, dialogConstraints, measured++, i);
             }
+            node.TrimChildren(measured);
+        }
+
+        private void MeasureChild(LayoutNode parent, Widget widget, LayoutConstraints constraints, int slot, int declarationIndex) {
+            LayoutNode previous = slot < parent.Children.Count ? parent.Children[slot] : null;
+            string path = previous != null && parent.ReuseChildPaths && previous.DeclarationIndex == declarationIndex
+                ? previous.Path : JoinPath(parent.Path, declarationIndex);
+            LayoutNode child = Measure(widget, constraints, path, previous);
+            child.DeclarationIndex = declarationIndex;
+            if (previous == null) parent.Children.Add(child);
         }
 
         internal static int FlowChildCount(LayoutNode node) {

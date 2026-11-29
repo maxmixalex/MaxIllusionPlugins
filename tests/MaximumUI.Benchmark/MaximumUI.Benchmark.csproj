@@ -14,6 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="PerformanceScenarios.cs" />
+    <Compile Include="ApiSurface.cs" />
     <Reference Include="MaximumUI">
       <HintPath>$(MaximumUiAssembly)</HintPath>
       <Private>true</Private>

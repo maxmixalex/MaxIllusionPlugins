@@ -10,7 +10,19 @@ internal static class Program {
         public long Layouts;
     }
 
-    private static void Main() {
+    private static void Main(string[] args) {
+        if (args.Length > 0 && args[0] == "--api") {
+            ApiSurface.Write(args.Length > 1 ? args[1] : null);
+            return;
+        }
+        if (args.Length > 0 && args[0] == "--stress") {
+#if FIXED
+            PerformanceScenarios.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null);
+            return;
+#else
+            throw new InvalidOperationException("--stress requires -p:UseFixedApi=true and a MaximumUI DLL with the current internal benchmark paths.");
+#endif
+        }
 #if FIXED
         int modes = 3;
         string version = "fixed";

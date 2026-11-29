@@ -34,13 +34,13 @@ namespace MaximumUI.Tests {
                 "a thousand ordinary nodes have no potential modal");
             var memo = new Dictionary<Widget, bool>();
             Require(!WidgetVisibility.ContainsDialog(normal, memo) &&
-                    memo.Count == 1025,
-                "first blocked-input scan visits each ordinary subtree once");
+                    memo.Count == 0,
+                "proven dialog-free topology skips per-event subtree memo population");
             for (int i = 0; i < normal.Children.Count; i++)
                 Require(!WidgetVisibility.ContainsDialog(normal.Children[i], memo),
                     "cached blocked-input scans preserve no-modal decisions");
-            Require(memo.Count == 1025,
-                "secondary lookup does not rescan descendants");
+            Require(memo.Count == 0,
+                "secondary dialog-free lookups also reuse structural absence");
             normal.Add(new Dialog("Confirmation"));
             memo.Clear();
             Require(WidgetVisibility.MayContainDialog(normal),

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace MaximumUI {
     public static class MaximumUIRuntime {
-        private sealed class MountRecord {
+        private sealed class MountRecord : IDeferredActionOwner {
             public string Id;
             public View View;
             public MountOptions Options;
@@ -25,8 +25,17 @@ namespace MaximumUI {
             public long Order;
             public long WindowActivation;
             public bool PendingWindowPromotion;
+            public bool InputInactive;
             public long ViewBuilds;
             public long RenderEvents;
+
+            public bool CanInvoke(int epoch) {
+                return Active && Options.Visible && CallbackEpoch == epoch;
+            }
+
+            public void OnInvoked() {
+                if (Active) BuildSchedule.MarkDirty();
+            }
         }
 
         private sealed class BaseMountComparer : IComparer<MountRecord> {
@@ -44,6 +53,7 @@ namespace MaximumUI {
         }
 
         private static readonly List<MountRecord> mounts = new List<MountRecord>();
+        private static readonly Dictionary<string, MountRecord> mountById = new Dictionary<string, MountRecord>(StringComparer.Ordinal);
         private static readonly DeferredActions pendingCallbacks = new DeferredActions();
         private static MountRecord[] mountSnapshot = new MountRecord[0];
         private static MountInputTarget[] inputSnapshot = new MountInputTarget[0];
@@ -51,6 +61,7 @@ namespace MaximumUI {
         private static MountInputTarget lastKeyboardOwner;
         private static MountRecord renderingMount;
         private static bool snapshotDirty;
+        private static bool mountLookupDirty;
         private static long nextOrder;
         private static long nextWindowActivation;
         private static readonly BaseMountComparer baseMountComparer = new BaseMountComparer();
@@ -112,6 +123,8 @@ namespace MaximumUI {
                 mount.Renderer.ResetPendingTextFocus();
                 inputRouting.Forget(mount.InputTarget);
                 mounts.Remove(mount);
+                mountById.Remove(mount.Id);
+                mountLookupDirty = true;
                 snapshotDirty = true;
                 mount.Renderer.Dispose();
                 mount.RenderContext.ResetOverlays();
@@ -121,6 +134,7 @@ namespace MaximumUI {
         }
 
         public static void Unmount(string id) {
+            if (FindMount(id) == null) return;
             MountRecord[] snapshot = GetMountSnapshot();
             for (int i = snapshot.Length - 1; i >= 0; i--) {
                 if (!snapshot[i].Active || !string.Equals(snapshot[i].Id, id, StringComparison.Ordinal)) continue;
@@ -131,6 +145,8 @@ namespace MaximumUI {
                 mount.Renderer.ResetPendingTextFocus();
                 inputRouting.Forget(mount.InputTarget);
                 mounts.Remove(mount);
+                mountById.Remove(mount.Id);
+                mountLookupDirty = true;
                 snapshotDirty = true;
                 try {
                     mount.View.OnUnmount(mount.BuildContext);
@@ -179,6 +195,7 @@ namespace MaximumUI {
                 mount.Renderer.ResetPendingTextFocus();
                 mount.Renderer.CancelInput();
                 mount.RenderContext.ResetOverlays();
+                mount.InputInactive = true;
                 mount.QueryStore.BeginFrame();
                 mount.Dialogs.DismissAll();
                 if (ReferenceEquals(lastKeyboardOwner, mount.InputTarget)) IsAnyTextFieldFocused = false;
@@ -188,11 +205,19 @@ namespace MaximumUI {
         }
 
         private static MountRecord FindMount(string id) {
-            for (int i = 0; i < mounts.Count; i++) {
-                MountRecord mount = mounts[i];
-                if (mount.Active && string.Equals(mount.Id, id, StringComparison.Ordinal)) return mount;
+            if (id == null) return null;
+            if (mountLookupDirty) {
+                mountById.Clear();
+                for (int i = 0; i < mounts.Count; i++) {
+                    MountRecord candidate = mounts[i];
+                    // Reentrant OnMount/OnUnmount callbacks may temporarily
+                    // introduce duplicate IDs. Preserve the sorted first match.
+                    if (candidate.Active && !mountById.ContainsKey(candidate.Id)) mountById.Add(candidate.Id, candidate);
+                }
+                mountLookupDirty = false;
             }
-            return null;
+            MountRecord mount;
+            return mountById.TryGetValue(id, out mount) && mount.Active ? mount : null;
         }
 
         public static bool Focus(string id) {
@@ -261,35 +286,22 @@ namespace MaximumUI {
         }
 
         private static void EnqueueOwnedCallback(MountRecord owner, Action callback) {
-            if (callback == null) return;
-            if (owner == null) pendingCallbacks.Add(callback);
-            else {
-                int epoch = owner.CallbackEpoch;
-                pendingCallbacks.Add(delegate {
-                    if (owner.Active && owner.Options.Visible && owner.CallbackEpoch == epoch) {
-                        try { callback(); }
-                        finally { if (owner.Active) owner.BuildSchedule.MarkDirty(); }
-                    }
-                });
-            }
+            pendingCallbacks.Add(callback, owner, owner == null ? 0 : owner.CallbackEpoch);
         }
 
         public static bool SetTheme(string id, MaximumTheme theme) {
-            for (int i = 0; i < mounts.Count; i++) {
-                MountRecord mount = mounts[i];
-                if (!string.Equals(mount.Id, id, StringComparison.Ordinal)) continue;
-                MaximumTheme next = theme ?? MaximumTheme.MetroLight;
-                if (ReferenceEquals(mount.BuildContext.Theme, next)) return true;
-                mount.Options.Theme = next;
-                mount.BuildContext.Theme = next;
-                mount.RenderContext.Theme = next;
-                mount.Dialogs.Theme = next;
-                mount.RenderContext.ResetOverlays();
-                mount.Renderer.InvalidateLayout();
-                mount.BuildSchedule.MarkDirty();
-                return true;
-            }
-            return false;
+            MountRecord mount = FindMount(id);
+            if (mount == null) return false;
+            MaximumTheme next = theme ?? MaximumTheme.MetroLight;
+            if (ReferenceEquals(mount.BuildContext.Theme, next)) return true;
+            mount.Options.Theme = next;
+            mount.BuildContext.Theme = next;
+            mount.RenderContext.Theme = next;
+            mount.Dialogs.Theme = next;
+            mount.RenderContext.ResetOverlays();
+            mount.Renderer.InvalidateLayout();
+            mount.BuildSchedule.MarkDirty();
+            return true;
         }
 
         public static void Update() {
@@ -369,11 +381,14 @@ namespace MaximumUI {
 
         private static void RenderMount(MountRecord mount, bool modalOpen, bool ownsModal) {
             if (!mount.Active || !mount.Options.Visible) {
+                if (mount.InputInactive) return;
                 mount.Renderer.ResetPendingTextFocus();
                 mount.Renderer.CancelInput();
                 mount.RenderContext.ResetOverlays();
+                mount.InputInactive = true;
                 return;
             }
+            mount.InputInactive = false;
             mount.RenderContext.Path = string.Empty;
             mount.RenderContext.IsModalOpen = modalOpen;
             mount.RenderContext.SuppressDialogs = modalOpen && !ownsModal;
@@ -430,6 +445,7 @@ namespace MaximumUI {
                 start = end;
             }
             snapshotDirty = true;
+            mountLookupDirty = true;
         }
 
         private static MountRecord[] GetMountSnapshot() {
@@ -446,12 +462,9 @@ namespace MaximumUI {
             for (int i = snapshot.Length - 1; i >= 0; i--) {
                 MountRecord mount = snapshot[i];
                 if (!mount.Active || !mount.Options.Visible) continue;
-                // Retained trees may be mutated without rebuilding the root,
-                // e.g. an inline Dialog added to an existing Window by a
-                // plugin. The old structural prefilter was stale in this case
-                // and silently let other windows steal modal input.
-                // Always consult the live tree; the renderer separately
-                // memoizes subtree visibility for its hot input path.
+                // WidgetVisibility tracks every Children mutation and cheaply
+                // rejects unchanged dialog-free roots. Dialog-bearing branches
+                // still evaluate live tab/fold/window visibility on each event.
                 if (mount.Dialogs.HasOpenDialogs ||
                     WidgetVisibility.ContainsRootDialog(
                         mount.CachedRoot, mount.RenderContext, "0")) return i;
@@ -463,7 +476,9 @@ namespace MaximumUI {
             Event current = Event.current;
             MuiEventType type = RoutingEventType(current);
             MuiVec2 pointer = current == null ? new MuiVec2() : new MuiVec2(current.mousePosition.x, current.mousePosition.y);
-            for (int i = 0; i < snapshot.Length; i++) {
+            bool pointerEvent = MountInputRouting.IsPointerEvent(type);
+            bool pointerHit = false;
+            for (int i = snapshot.Length - 1; i >= 0; i--) {
                 MountRecord mount = snapshot[i];
                 MountInputTarget target = mount.InputTarget;
                 Window rootWindow = mount.CachedRoot as Window;
@@ -471,7 +486,10 @@ namespace MaximumUI {
                     (mount.Dialogs.HasOpenDialogs || (mount.CachedRoot != null && !(mount.CachedRoot is EmptyWidget) &&
                     (rootWindow == null || rootWindow.Visible)));
                 target.HasModal = i == modalMount;
-                target.PointerHit = target.Available && HitTestMount(mount, pointer);
+                // Layout/Repaint and keyboard events never consume this fact.
+                // For pointer events only the topmost hit can win routing.
+                target.PointerHit = pointerEvent && !pointerHit && target.Available && HitTestMount(mount, pointer);
+                pointerHit |= target.PointerHit;
                 target.HasPointerCapture = mount.Renderer.HasPointerCapture;
                 target.ExplicitFocusRevision = mount.Navigation.ExplicitFocusRevision;
             }

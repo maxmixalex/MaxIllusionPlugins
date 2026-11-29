@@ -74,8 +74,14 @@ namespace MaximumUI {
         private readonly List<WindowQuery> windowPool = new List<WindowQuery>();
         private readonly List<MuiRect> inputRegions = new List<MuiRect>();
         private readonly List<MuiRect> overlayRegions = new List<MuiRect>();
-        private readonly Dictionary<string, ItemQuery> itemById = new Dictionary<string, ItemQuery>();
-        private readonly Dictionary<string, WindowQuery> windowById = new Dictionary<string, WindowQuery>();
+        // Most views never query individual items. Index only on demand, and
+        // keep keys/paths separate so frequent lookups need no prefix strings.
+        private readonly Dictionary<string, ItemQuery> itemByKey = new Dictionary<string, ItemQuery>(StringComparer.Ordinal);
+        private readonly Dictionary<string, ItemQuery> itemByPath = new Dictionary<string, ItemQuery>(StringComparer.Ordinal);
+        private readonly Dictionary<string, WindowQuery> windowByKey = new Dictionary<string, WindowQuery>(StringComparer.Ordinal);
+        private bool itemKeysIndexed;
+        private bool itemPathsIndexed;
+        private bool windowKeysIndexed;
         private readonly InputCaptureState capture = new InputCaptureState();
 
         public InputCaptureState Capture {
@@ -97,8 +103,10 @@ namespace MaximumUI {
             windows.Clear();
             inputRegions.Clear();
             overlayRegions.Clear();
-            itemById.Clear();
-            windowById.Clear();
+            itemByKey.Clear();
+            itemByPath.Clear();
+            windowByKey.Clear();
+            itemKeysIndexed = itemPathsIndexed = windowKeysIndexed = false;
             capture.WantCaptureMouse = false;
             capture.WantCaptureKeyboard = false;
             capture.WantTextInput = false;
@@ -193,7 +201,12 @@ namespace MaximumUI {
             query.Focused = focused;
             query.Clicked = clicked;
             query.Edited = query.Activated = query.Deactivated = query.DeactivatedAfterEdit = query.ToggledOpen = false;
-            AddItem(query, widget.PathIdentity(path));
+            items.Add(query);
+            // Queries may be issued partway through drawing, followed by more
+            // records. Keep any already-materialized index current, including
+            // the existing last-record-wins semantics for duplicate keys.
+            if (itemKeysIndexed && widget.Key != null) itemByKey[query.Key ?? string.Empty] = query;
+            if (itemPathsIndexed) itemByPath[query.Path] = query;
         }
 
         public void RecordWindow(Window window, string path, MuiRect rect, MuiRect titleRect, bool hovered, bool focused, bool titleHovered, bool titleActive) {
@@ -204,7 +217,7 @@ namespace MaximumUI {
             if (slot < windowPool.Count) query = windowPool[slot];
             else {
                 query = new WindowQuery();
-                if (slot < 32) windowPool.Add(query);
+                if (slot < 256) windowPool.Add(query);
             }
             query.Id = window.Identity(path);
             query.Key = window.IdentityKeyText;
@@ -218,25 +231,24 @@ namespace MaximumUI {
             query.TitleActive = titleActive;
 
             windows.Add(query);
-            windowById[query.Id] = query;
+            if (windowKeysIndexed && window.Key != null) windowByKey[query.Key ?? string.Empty] = query;
         }
 
         public ItemQuery GetItem(object key) {
-            if (key == null) return null;
-            ItemQuery query;
-            return itemById.TryGetValue("key:" + key, out query) ? query.Clone() : null;
+            ItemQuery query = FindItem(key);
+            return query == null ? null : query.Clone();
         }
 
         public ItemQuery GetItemByPath(string path) {
             if (path == null) return null;
+            EnsureItemPaths();
             ItemQuery query;
-            return itemById.TryGetValue("path:" + path, out query) ? query.Clone() : null;
+            return itemByPath.TryGetValue(path, out query) ? query.Clone() : null;
         }
 
         public WindowQuery GetWindow(object key) {
-            if (key == null) return null;
-            WindowQuery query;
-            return windowById.TryGetValue("key:" + key, out query) ? query.Clone() : null;
+            WindowQuery query = FindWindow(key);
+            return query == null ? null : query.Clone();
         }
 
         public bool IsHovered(object key) {
@@ -265,12 +277,12 @@ namespace MaximumUI {
         }
 
         public bool IsWindowHovered(object key) {
-            WindowQuery query;
-            return key != null && windowById.TryGetValue("key:" + key, out query) && query.Hovered;
+            WindowQuery query = FindWindow(key);
+            return query != null && query.Hovered;
         }
 
         public IList<ItemQuery> SnapshotItems() {
-            List<ItemQuery> result = new List<ItemQuery>();
+            List<ItemQuery> result = new List<ItemQuery>(items.Count);
             for (int i = 0; i < items.Count; i++) {
                 result.Add(items[i].Clone());
             }
@@ -279,7 +291,7 @@ namespace MaximumUI {
         }
 
         public IList<WindowQuery> SnapshotWindows() {
-            List<WindowQuery> result = new List<WindowQuery>();
+            List<WindowQuery> result = new List<WindowQuery>(windows.Count);
             for (int i = 0; i < windows.Count; i++) {
                 result.Add(windows[i].Clone());
             }
@@ -300,14 +312,45 @@ namespace MaximumUI {
         }
 
         private ItemQuery FindItem(object key) {
+            if (key == null) return null;
+            EnsureItemKeys();
             ItemQuery query;
-            return key != null && itemById.TryGetValue("key:" + key, out query) ? query : null;
+            return itemByKey.TryGetValue(key.ToString() ?? string.Empty, out query) ? query : null;
         }
 
-        private void AddItem(ItemQuery query, string pathId) {
-            items.Add(query);
-            itemById[query.Id] = query;
-            itemById[pathId] = query;
+        private WindowQuery FindWindow(object key) {
+            if (key == null) return null;
+            EnsureWindowKeys();
+            WindowQuery query;
+            return windowByKey.TryGetValue(key.ToString() ?? string.Empty, out query) ? query : null;
+        }
+
+        private void EnsureItemKeys() {
+            if (itemKeysIndexed) return;
+            for (int i = 0; i < items.Count; i++) {
+                ItemQuery query = items[i];
+                if (IsKeyed(query.Id)) itemByKey[query.Key ?? string.Empty] = query;
+            }
+            itemKeysIndexed = true;
+        }
+
+        private void EnsureItemPaths() {
+            if (itemPathsIndexed) return;
+            for (int i = 0; i < items.Count; i++) itemByPath[items[i].Path] = items[i];
+            itemPathsIndexed = true;
+        }
+
+        private void EnsureWindowKeys() {
+            if (windowKeysIndexed) return;
+            for (int i = 0; i < windows.Count; i++) {
+                WindowQuery query = windows[i];
+                if (IsKeyed(query.Id)) windowByKey[query.Key ?? string.Empty] = query;
+            }
+            windowKeysIndexed = true;
+        }
+
+        private static bool IsKeyed(string id) {
+            return id != null && id.StartsWith("key:", StringComparison.Ordinal);
         }
     }
 }

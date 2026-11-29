@@ -29,7 +29,6 @@ namespace MaximumUI {
         private readonly Func<string, float> popupTextMeasure;
         private readonly Func<string, float, float> tooltipTextHeightMeasure;
         private Texture2D selectionDisc;
-        private readonly Dictionary<GUIStyle, GUIStyle> wrappedLabels = new Dictionary<GUIStyle, GUIStyle>();
 
         private RenderContext currentContext;
         private Window currentWindow;
@@ -51,6 +50,7 @@ namespace MaximumUI {
         private DragState activeDrag;
         private WindowState resizingWindow;
         private readonly GuiCoordinates coordinates = new GuiCoordinates();
+        private bool cullPaint;
         private struct ScrollInputFrame {
             public MuiRect VisibleBounds;
             public MuiVec2 Position;
@@ -74,7 +74,7 @@ namespace MaximumUI {
         }
 
         public ImguiRenderer() {
-            layoutCache = new LayoutCache(layoutEngine);
+            layoutCache = new LayoutCache(layoutEngine, true);
             popupTextMeasure = MeasurePopupText;
             tooltipTextHeightMeasure = MeasureTooltipTextHeight;
         }
@@ -91,8 +91,7 @@ namespace MaximumUI {
         public void Dispose() {
             ResetPendingTextFocus();
             CancelInput();
-            layoutCache.Invalidate();
-            wrappedLabels.Clear();
+            layoutCache.Clear();
             if (unityPainter != null) unityPainter.Dispose();
             unityPainter = null;
             // An unpainted renderer owns no Unity objects; disposing a retained
@@ -160,9 +159,17 @@ namespace MaximumUI {
             modelEnabled = modelRootEnabled = oldGuiEnabled;
             currentPopupOwner = null;
             Matrix4x4 oldMatrix = GUI.matrix;
+            bool oldCullPaint = cullPaint;
+            // Coordinates track IMGUI groups and scroll offsets. A caller's
+            // arbitrary GUI.matrix is not part of that model, so retain Unity's
+            // own clipping in that case instead of rejecting valid geometry.
+            cullPaint = oldMatrix == Matrix4x4.identity;
             int previousHotControl = GUIUtility.hotControl;
             Event guiEvent = Event.current;
+            MaximumTheme measuringTheme = context.Theme;
+            bool measuringText = false;
             try {
+                if (measuringTheme != null) { measuringTheme.BeginTextMeasurements(); measuringText = true; }
                 coordinates.Reset(Screen.width, Screen.height);
                 // Visibility can change between GUI events. Keep the memo
                 // strictly event-scoped and reuse its storage per mount.
@@ -177,8 +184,7 @@ namespace MaximumUI {
                     LayoutMetrics metrics = layoutTheme == null ? new LayoutMetrics() : layoutTheme.CreateLayoutMetrics();
                     controlRowHeight = metrics.RowHeight;
                     layoutEngine = new LayoutEngine(metrics);
-                    layoutCache = new LayoutCache(layoutEngine);
-                    wrappedLabels.Clear();
+                    layoutCache = new LayoutCache(layoutEngine, true);
                     linkLabel = new GUIStyle(context.Theme.Label);
                     hoveredLinkLabel = new GUIStyle(context.Theme.Label);
                     MaximumTheme.SetTextColor(linkLabel, ToUnityColor(context.Theme.Tokens.Accent));
@@ -270,6 +276,7 @@ namespace MaximumUI {
                 CaptureInputIfNeeded();
                 UpdateQueryCapture(context);
             } finally {
+                if (measuringText) measuringTheme.EndTextMeasurements();
                 if (!context.SuppressInput && previousHotControl == 0 && GUIUtility.hotControl != 0) ownedHotControl = GUIUtility.hotControl;
                 if (guiEvent != null && GuiEventPolicy.ShouldReleasePointer(guiEvent.rawType, guiEvent.button)) {
                     CancelInput();
@@ -285,6 +292,7 @@ namespace MaximumUI {
                 currentPopupOwner = oldPopupOwner;
                 ownerAncestors.RemoveRange(oldOwnerCount, ownerAncestors.Count - oldOwnerCount);
                 GUI.matrix = oldMatrix;
+                cullPaint = oldCullPaint;
                 currentContext = oldContext;
             }
         }
@@ -447,7 +455,7 @@ namespace MaximumUI {
             }
         }
 
-        private static void DrawWindowError(RenderContext context, WindowState state, Exception ex) {
+        private void DrawWindowError(RenderContext context, WindowState state, Exception ex) {
             RectOffset padding = context.Theme.WindowContentPadding;
             Rect rect = new Rect(
                 state.Rect.x + padding.left,
@@ -483,6 +491,7 @@ namespace MaximumUI {
             GUI.enabled = GuiEventPolicy.ControlEnabled(oldEnabled, widget.Enabled, blockInput, Event.current == null ? EventType.Layout : Event.current.type);
             try {
                 RecordItemQuery(context, node, widget, offset);
+                if (RenderContext.KeyMayRunUserCode(widget.Key)) RefreshAfterUserCode(context);
                 if (widget is Window) {
                     RenderWindow((Window)widget, context);
                 } else if (widget is Panel) {
@@ -642,6 +651,12 @@ namespace MaximumUI {
                     }
                 }
             } finally {
+                if (widget is DrawCanvas || widget is VirtualList || widget is IComboBoxWidget || widget is IListBoxWidget ||
+                    widget is ISegmentedControlWidget || widget is IDebugLinesWidget ||
+                    (widget is TextField && ((TextField)widget).CharFilter != null) ||
+                    (widget is TextArea && ((TextArea)widget).CharFilter != null) ||
+                    (widget is PasswordField && ((PasswordField)widget).CharFilter != null) ||
+                    (widget is SearchBox && ((SearchBox)widget).CharFilter != null)) RefreshAfterUserCode(context);
                 currentWidget = oldWidget;
                 GUI.enabled = oldEnabled;
                 modelEnabled = oldModelEnabled;
@@ -655,20 +670,24 @@ namespace MaximumUI {
                 widget.Role == LabelRole.Subheading ? context.Theme.Subheading :
                 widget.Role == LabelRole.Caption ? context.Theme.Caption :
                 widget.Role == LabelRole.Muted ? context.Theme.MutedLabel : context.Theme.Label);
-            if (widget.WordWrap && !style.wordWrap) {
-                GUIStyle wrapped;
-                if (!wrappedLabels.TryGetValue(style, out wrapped)) {
-                    wrapped = new GUIStyle(style) { wordWrap = true };
-                    if (wrappedLabels.Count >= 64) wrappedLabels.Clear();
-                    wrappedLabels[style] = wrapped;
-                }
-                style = wrapped;
-            }
-
             Rect rect = OffsetRect(node.Rect, offset);
             if (Event.current == null || Event.current.type == EventType.Repaint) {
-                DrawStyle(style, rect, GetContent(widget.Text), false, false, false, false);
+                // Temporarily use the caller's current style instead of retaining
+                // a clone that becomes stale when its font/padding/colors change.
+                bool oldWrap = style.wordWrap;
+                try {
+                    if (widget.WordWrap && !oldWrap) style.wordWrap = true;
+                    DrawStyle(style, rect, GetContent(widget.Text), false, false, false, false);
+                } finally { if (widget.WordWrap && !oldWrap) style.wordWrap = false; }
             }
+        }
+
+        private void RefreshAfterUserCode(RenderContext context) {
+            // Callbacks can mutate public built-in styles or GUI.matrix inside
+            // one event. Revalidate the next measurement, and disable managed
+            // paint rejection if coordinates no longer describe the matrix.
+            if (context.Theme != null) context.Theme.RefreshTextMeasurements();
+            if (cullPaint && GUI.matrix != Matrix4x4.identity) cullPaint = false;
         }
 
         private void RenderTableAt(LayoutNode node, Table table, RenderContext context, Vector2 offset) {
@@ -2078,7 +2097,7 @@ namespace MaximumUI {
                 Menu menu = widget.Children[i] as Menu;
                 if (menu == null) continue;
 
-                float width = Mathf.Max(44f, context.Theme.Label.CalcSize(GetContent(menu.Title)).x + 20f);
+                float width = Mathf.Max(44f, context.Theme.MeasureTextWidth(menu.Title) + 20f);
                 Rect menuRect = new Rect(x, rect.y + 2f, width, Mathf.Max(1f, rect.height - 4f));
                 bool selected = state.Open && state.OpenIndex == i;
                 bool oldEnabled = GUI.enabled;
@@ -2262,18 +2281,18 @@ namespace MaximumUI {
             } finally { ownerAncestors.RemoveRange(first, ownerAncestors.Count - first); }
         }
 
-        private static void DrawMenuRowBackground(Rect row, RenderContext context, bool hover, bool active) {
+        private void DrawMenuRowBackground(Rect row, RenderContext context, bool hover, bool active) {
             DrawFilledRect(row, ToUnityColor(PopupPresentation.RowBackground(context.Theme.Tokens, GUI.enabled, hover, false, active)));
         }
 
         private float MeasurePopupText(string text) {
             return layoutTheme == null ? ThemeTypography.EstimateTextWidth(text, ThemeTypography.DefaultFontSize)
-                : layoutTheme.Label.CalcSize(GetContent(text)).x;
+                : layoutTheme.MeasureTextWidth(text);
         }
 
         private float MeasureTooltipTextHeight(string text, float width) {
             if (layoutTheme == null) return 20f;
-            return Mathf.Max(0f, layoutTheme.HelpBox.CalcHeight(GetContent(text), width + PopupGeometry.TooltipHorizontalPadding * 2f) -
+            return Mathf.Max(0f, layoutTheme.MeasureTextHeight(layoutTheme.HelpBox, text, width + PopupGeometry.TooltipHorizontalPadding * 2f) -
                 PopupGeometry.TooltipVerticalPadding * 2f);
         }
 
@@ -2438,7 +2457,7 @@ namespace MaximumUI {
             next = value;
             Rect contentRect = rect;
             if (!string.IsNullOrEmpty(label)) {
-                float labelWidth = fixedLabelWidth > 0f ? fixedLabelWidth : Mathf.Min(context.Theme.Label.CalcSize(GetContent(label)).x + 8f, rect.width * 0.4f);
+                float labelWidth = fixedLabelWidth > 0f ? fixedLabelWidth : Mathf.Min(context.Theme.MeasureTextWidth(label) + 8f, rect.width * 0.4f);
                 Rect labelRect = new Rect(rect.x, rect.y, labelWidth, rect.height);
                 DrawStyle(context.Theme.Label, labelRect, GetContent(label), false, false, false, false);
                 contentRect = new Rect(labelRect.xMax + 6f, rect.y, Mathf.Max(1f, rect.xMax - labelRect.xMax - 6f), rect.height);
@@ -2592,7 +2611,10 @@ namespace MaximumUI {
                 try {
                     MuiRect canvasRect = ToMuiRect(rect);
                     if (widget.Clip) drawList.PushClip(canvasRect);
-                    if (widget.OnDraw != null) widget.OnDraw(drawList, canvasRect);
+                    if (widget.OnDraw != null) {
+                        try { widget.OnDraw(drawList, canvasRect); }
+                        finally { RefreshAfterUserCode(context); }
+                    }
                     if (widget.Clip) drawList.PopClip();
                     Paint(drawList);
                 } finally { drawList.Clear(); }
@@ -3241,7 +3263,7 @@ namespace MaximumUI {
             return clicked;
         }
 
-        private static void DrawDisclosureChrome(Rect rect, bool framed, bool selected, bool hover, bool active, RenderContext context) {
+        private void DrawDisclosureChrome(Rect rect, bool framed, bool selected, bool hover, bool active, RenderContext context) {
             ThemeTokens theme = context.Theme.Tokens;
             if (framed || selected || hover || active) {
                 MuiColor color = !GUI.enabled ? theme.ButtonDisabledBg : selected ? theme.SelectedBg : active ? theme.ButtonActiveBg : hover ? theme.ButtonHoverBg : theme.ButtonBg;
@@ -3279,6 +3301,7 @@ namespace MaximumUI {
 
         private void DrawDisc(Rect rect, MuiColor color) {
             if (Event.current == null || !GuiEventPolicy.ShouldPaint(Event.current.type) || rect.width <= 0f || rect.height <= 0f) return;
+            if (!IsPaintVisible(ToMuiRect(rect))) return;
             if (selectionDisc == null) selectionDisc = Textures.Disc();
             Color previous = GUI.color;
             try {
@@ -3295,8 +3318,10 @@ namespace MaximumUI {
             DrawFilledRect(new Rect(rect.x + diameter * 0.5f, rect.y, Mathf.Max(0f, rect.width - diameter), diameter), ToUnityColor(color));
         }
 
-        private static void DrawIcon(Rect rect, Mdl2Icon icon, MuiColor color, float thickness) {
+        private void DrawIcon(Rect rect, Mdl2Icon icon, MuiColor color, float thickness) {
             if (Event.current == null || !GuiEventPolicy.ShouldPaint(Event.current.type)) return;
+            float bleed = Mathf.Max(1f, thickness);
+            if (!IsPaintVisible(new MuiRect(rect.x - bleed, rect.y - bleed, rect.width + bleed * 2f, rect.height + bleed * 2f))) return;
             MuiRect bounds = ToMuiRect(rect);
             for (int i = 0; i < Mdl2IconGeometry.SegmentCount(icon); i++) {
                 MuiVec2 a, b;
@@ -3305,7 +3330,8 @@ namespace MaximumUI {
             }
         }
 
-        private static void DrawGeometryLine(MuiVec2 a, MuiVec2 b, MuiColor color, float thickness) {
+        private void DrawGeometryLine(MuiVec2 a, MuiVec2 b, MuiColor color, float thickness) {
+            if (!IsPaintVisible(PaintBounds.Line(a, b, thickness))) return;
             float dx = b.X - a.X, dy = b.Y - a.Y;
             float length = Mathf.Sqrt(dx * dx + dy * dy);
             if (length <= 0f) return;
@@ -3318,7 +3344,7 @@ namespace MaximumUI {
             } finally { GUI.matrix = previousMatrix; GUI.color = previousColor; }
         }
 
-        private static void DrawKeyboardFocus(Rect rect, ThemeTokens theme) {
+        private void DrawKeyboardFocus(Rect rect, ThemeTokens theme) {
             MuiRect inner = Mdl2ControlChrome.FocusBounds(ToMuiRect(rect));
             DrawStrokeRect(ToUnityRect(inner), ToUnityColor(theme.FocusRing), 1f);
             DrawStrokeRect(new Rect(inner.X + 1f, inner.Y + 1f, Mathf.Max(0f, inner.Width - 2f), Mathf.Max(0f, inner.Height - 2f)), ToUnityColor(theme.PanelBg), 1f);
@@ -3327,7 +3353,7 @@ namespace MaximumUI {
         private Rect DrawNumericLabel(Rect rect, string label, RenderContext context) {
             if (string.IsNullOrEmpty(label)) return rect;
 
-            float labelWidth = Mathf.Min(Mathf.Max(82f, context.Theme.Label.CalcSize(GetContent(label)).x + 4f), rect.width * 0.5f);
+            float labelWidth = Mathf.Min(Mathf.Max(82f, context.Theme.MeasureTextWidth(label) + 4f), rect.width * 0.5f);
             Rect labelRect = new Rect(rect.x, rect.y, labelWidth, rect.height);
             DrawStyle(context.Theme.Label, labelRect, GetContent(label), false, false, false, false);
             return new Rect(labelRect.xMax + 6f, rect.y, Mathf.Max(1f, rect.width - labelWidth - 6f), rect.height);
@@ -3368,7 +3394,7 @@ namespace MaximumUI {
         }
 
         private void SplitSliderValueRect(Rect rect, string valueText, RenderContext context, out Rect sliderRect, out Rect textRect) {
-            float textWidth = Mathf.Min(Mathf.Max(58f, context.Theme.Label.CalcSize(GetContent(valueText)).x + 8f), rect.width * 0.45f);
+            float textWidth = Mathf.Min(Mathf.Max(58f, context.Theme.MeasureTextWidth(valueText) + 8f), rect.width * 0.45f);
             textRect = new Rect(rect.xMax - textWidth, rect.y, textWidth, rect.height);
             sliderRect = new Rect(rect.x, rect.y, Mathf.Max(1f, rect.width - textWidth - 6f), rect.height);
         }
@@ -3403,28 +3429,41 @@ namespace MaximumUI {
             return clicked;
         }
 
-        private static void DrawStyle(GUIStyle style, Rect rect, GUIContent content, bool hover, bool active, bool on, bool focus) {
+        private bool IsPaintVisible(MuiRect rect) {
+            return !cullPaint || PaintBounds.Intersects(coordinates.Clip, coordinates.ToScreen(rect));
+        }
+
+        private void DrawStyle(GUIStyle style, Rect rect, GUIContent content, bool hover, bool active, bool on, bool focus) {
             Event current = Event.current;
             if (current == null || !GuiEventPolicy.ShouldPaint(current.type)) return;
+            if (!IsPaintVisible(ToMuiRect(rect)) && style.clipping == TextClipping.Clip) {
+                RectOffset overflow = style.overflow;
+                MuiRect painted = new MuiRect(rect.x - Math.Max(0, overflow.left), rect.y - Math.Max(0, overflow.top),
+                    rect.width + Math.Max(0, overflow.left) + Math.Max(0, overflow.right),
+                    rect.height + Math.Max(0, overflow.top) + Math.Max(0, overflow.bottom));
+                if (!IsPaintVisible(painted)) return;
+            }
             style.Draw(rect, content, hover, active, on, focus);
         }
 
-        private static void DrawFilledRect(Rect rect, Color color) {
+        private void DrawFilledRect(Rect rect, Color color) {
             Event current = Event.current;
             if (current == null || !GuiEventPolicy.ShouldPaint(current.type)) return;
+            if (!IsPaintVisible(ToMuiRect(rect))) return;
             Color oldColor = GUI.color;
             GUI.color = WindowTint(color);
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
             GUI.color = oldColor;
         }
 
-        private static void DrawStrokeRect(Rect rect, Color color, float thickness) {
+        private void DrawStrokeRect(Rect rect, Color color, float thickness) {
             Event current = Event.current;
             if (current == null || !GuiEventPolicy.ShouldPaint(current.type))
                 return;
             // One tint transition for all four edges instead of four
             // DrawFilledRect calls (each separately changed GUI.color).
             float t = thickness <= 0f ? 1f : thickness;
+            if (!IsPaintVisible(new MuiRect(rect.x - t, rect.y - t, rect.width + t * 2f, rect.height + t * 2f))) return;
             Color old = GUI.color;
             try {
                 GUI.color = WindowTint(color);
@@ -3536,7 +3575,7 @@ namespace MaximumUI {
             return Mathf.Clamp01((mouseX - rect.x) / rect.width);
         }
 
-        private static void DrawColorSwatch(Rect rect, MuiColor color, bool checkerboard, RenderContext context) {
+        private void DrawColorSwatch(Rect rect, MuiColor color, bool checkerboard, RenderContext context) {
             if (checkerboard && color.A < 0.999f) {
                 Color a = new Color(0.78f, 0.78f, 0.78f, 1f);
                 Color b = new Color(0.92f, 0.92f, 0.92f, 1f);
@@ -3617,7 +3656,7 @@ namespace MaximumUI {
             return result;
         }
 
-        private static void DrawScrollFrame(MuiRect bounds, RenderContext context) {
+        private void DrawScrollFrame(MuiRect bounds, RenderContext context) {
             DrawStrokeRect(ToUnityRect(bounds), ToUnityColor(GUI.enabled ? context.Theme.Tokens.ControlBorder : context.Theme.Tokens.Border), ScrollGeometry.FrameBorder);
         }
 

@@ -13,8 +13,11 @@ namespace MaximumUI {
         private bool disposed;
         private GUISkin scrollSkin;
         private readonly GUIContent measurementContent = new GUIContent();
-        private readonly GUIStyle wrappedLabel;
-        private readonly Dictionary<GUIStyle, GUIStyle> wrappedStyles = new Dictionary<GUIStyle, GUIStyle>();
+        private readonly TextMeasurementCache measuredText = new TextMeasurementCache();
+        private readonly Dictionary<GUIStyle, TextStyleMetrics> measuredStyles = new Dictionary<GUIStyle, TextStyleMetrics>();
+        private int measurementDepth;
+        private int measurementPass;
+        private Font measurementDefaultFont;
 
         public readonly string Name;
         public readonly ThemeTokens Tokens;
@@ -137,7 +140,6 @@ namespace MaximumUI {
                 alignment = TextAnchor.MiddleLeft
             };
             SetTextColor(Label, Color.black);
-            wrappedLabel = new GUIStyle(Label) { wordWrap = true };
 
             CenterLabel = new GUIStyle(Label) {
                 alignment = TextAnchor.MiddleCenter
@@ -259,7 +261,7 @@ namespace MaximumUI {
                     framed[i].border = new RectOffset(1, 1, 1, 1);
                     SetTextColor(framed[i], text);
                 }
-                GUIStyle[] labels = { Label, CenterLabel, Toggle, wrappedLabel };
+                GUIStyle[] labels = { Label, CenterLabel, Toggle };
                 for (int i = 0; i < labels.Length; i++) SetTextColor(labels[i], text);
                 Window.alignment = FoldedWindow.alignment = Dialog.alignment = TextAnchor.UpperLeft;
                 Window.padding = FoldedWindow.padding = Dialog.padding = new RectOffset(10, 54, 5, 5);
@@ -315,7 +317,6 @@ namespace MaximumUI {
             Texture2D selectedRow = Own(Textures.Surface(ColorOf(Tokens.SelectedBg), ColorOf(Tokens.SelectedBg), ColorOf(Tokens.Accent), 2, 3));
 
             Label = TextStyle(FontSize, TextAnchor.MiddleLeft, Tokens.Text);
-            wrappedLabel = new GUIStyle(Label) { wordWrap = true };
             CenterLabel = new GUIStyle(Label) { alignment = TextAnchor.MiddleCenter };
             Heading = TextStyle((int)ThemeTypography.FontSize(Tokens, LabelRole.Heading), TextAnchor.MiddleLeft, Tokens.Text);
             Heading.font = ThemeFonts.Get(TextWeight.Semilight);
@@ -444,7 +445,8 @@ namespace MaximumUI {
                 if (ownedTextures[i] != null) UnityEngine.Object.Destroy(ownedTextures[i]);
             }
             ownedTextures.Clear();
-            wrappedStyles.Clear();
+            measuredText.Clear();
+            measuredStyles.Clear();
         }
 
         /// <summary>
@@ -583,6 +585,7 @@ namespace MaximumUI {
             result.MeasureWrappedTextHeight = MeasureWrappedTextHeight;
             result.MeasureLabelWidth = MeasureLabelWidth;
             result.MeasureLabelHeight = MeasureLabelHeight;
+            result.TextMeasurementBoundary = RefreshTextMeasurements;
             return result;
         }
 
@@ -596,34 +599,119 @@ namespace MaximumUI {
         }
 
         private float MeasureLabelWidth(Label label) {
-            measurementContent.text = label == null ? string.Empty : label.Text ?? string.Empty;
-            return LabelStyle(label).CalcSize(measurementContent).x;
+            return MeasureTextSize(LabelStyle(label), label == null ? string.Empty : label.Text).X;
         }
 
         private float MeasureLabelHeight(Label label, float width) {
             GUIStyle style = LabelStyle(label);
-            measurementContent.text = label == null ? string.Empty : label.Text ?? string.Empty;
+            string text = label == null ? string.Empty : label.Text;
             float rowHeight = Math.Max(ThemeTypography.LineHeight(Tokens, label == null ? LabelRole.Body : label.Role),
-                style.CalcSize(measurementContent).y);
+                MeasureTextSize(style, text).Y);
             if (label == null || !label.WordWrap || width <= 0f || float.IsInfinity(width)) return rowHeight;
-            GUIStyle wrapped;
-            if (style == Label) wrapped = wrappedLabel;
-            else if (!wrappedStyles.TryGetValue(style, out wrapped)) {
-                if (wrappedStyles.Count >= 64) wrappedStyles.Clear();
-                wrapped = new GUIStyle(style) { wordWrap = true };
-                wrappedStyles.Add(style, wrapped);
-            }
-            return Math.Max(rowHeight, wrapped.CalcHeight(measurementContent, width));
+            return Math.Max(rowHeight, MeasureTextHeight(style, text, width));
         }
 
-        private float MeasureTextWidth(string text) {
-            measurementContent.text = text ?? string.Empty;
-            return Label.CalcSize(measurementContent).x;
+        internal float MeasureTextWidth(string text) {
+            return MeasureTextSize(Label, text).X;
         }
 
         private float MeasureWrappedTextHeight(string text, float width) {
+            return MeasureTextHeight(Label, text, width);
+        }
+
+        // Native metrics are retained across renderer events, with lazy validation
+        // of each used style once per event. Custom public GUIStyles are measured
+        // directly, so user callbacks can mutate those at any time. Metrics used
+        // outside a renderer pass are likewise never assumed immutable.
+        internal void BeginTextMeasurements() {
+            measurementDepth++;
+            RefreshTextMeasurements();
+        }
+
+        // A user formatter, custom draw callback or virtual-row builder may
+        // mutate the public built-in GUIStyles during the same GUI event.
+        internal void RefreshTextMeasurements() {
+            if (measurementDepth <= 0) return;
+            unchecked { measurementPass++; }
+            if (measurementPass == 0) { measuredStyles.Clear(); measurementPass = 1; }
+            GUISkin skin = GUI.skin;
+            Font font = ReferenceEquals(skin, null) ? null : skin.font;
+            if (!ReferenceEquals(measurementDefaultFont, font)) {
+                measurementDefaultFont = font;
+                measuredText.Clear();
+                measuredStyles.Clear();
+            }
+        }
+
+        internal void EndTextMeasurements() { if (measurementDepth > 0) measurementDepth--; }
+
+        private bool CacheTextStyle(GUIStyle style) {
+            if (measurementDepth <= 0 || !(ReferenceEquals(style, Label) || ReferenceEquals(style, Heading) ||
+                ReferenceEquals(style, Subheading) || ReferenceEquals(style, Caption) || ReferenceEquals(style, MutedLabel) ||
+                ReferenceEquals(style, HelpBox))) return false;
+            TextStyleMetrics previous;
+            if (measuredStyles.TryGetValue(style, out previous) && previous.Pass == measurementPass) return true;
+            TextStyleMetrics current = new TextStyleMetrics(style, measurementPass);
+            if (previous.Pass != 0 && !previous.SameMetrics(current)) measuredText.Clear();
+            measuredStyles[style] = current;
+            return true;
+        }
+
+        private MuiVec2 MeasureTextSize(GUIStyle style, string text) {
+            bool cache = CacheTextStyle(style);
+            MuiVec2 size;
+            if (cache && measuredText.TryGet(style, text, 0f, false, out size)) return size;
             measurementContent.text = text ?? string.Empty;
-            return wrappedLabel.CalcHeight(measurementContent, width);
+            Vector2 native = style.CalcSize(measurementContent);
+            size = new MuiVec2(native.x, native.y);
+            if (cache) measuredText.Store(style, text, 0f, false, size);
+            return size;
+        }
+
+        internal float MeasureTextHeight(GUIStyle style, string text, float width) {
+            bool cache = CacheTextStyle(style);
+            MuiVec2 size;
+            if (cache && measuredText.TryGet(style, text, width, true, out size)) return size.Y;
+            measurementContent.text = text ?? string.Empty;
+            bool oldWrap = style.wordWrap;
+            float height;
+            try {
+                if (!oldWrap) style.wordWrap = true;
+                height = style.CalcHeight(measurementContent, width);
+            } finally { if (!oldWrap) style.wordWrap = false; }
+            if (cache) measuredText.Store(style, text, width, true, new MuiVec2(0f, height));
+            return height;
+        }
+
+        private struct TextStyleMetrics {
+            internal int Pass;
+            private Font font;
+            private int fontSize, fontStyle, imagePosition;
+            private bool richText, wordWrap;
+            private int left, right, top, bottom;
+            private float fixedWidth, fixedHeight, offsetX, offsetY;
+
+            internal TextStyleMetrics(GUIStyle style, int pass) {
+                Pass = pass;
+                font = style.font;
+                fontSize = style.fontSize;
+                fontStyle = (int)style.fontStyle;
+                imagePosition = (int)style.imagePosition;
+                richText = style.richText;
+                wordWrap = style.wordWrap;
+                RectOffset padding = style.padding;
+                left = padding.left; right = padding.right; top = padding.top; bottom = padding.bottom;
+                fixedWidth = style.fixedWidth; fixedHeight = style.fixedHeight;
+                Vector2 offset = style.contentOffset;
+                offsetX = offset.x; offsetY = offset.y;
+            }
+
+            internal bool SameMetrics(TextStyleMetrics other) {
+                return ReferenceEquals(font, other.font) && fontSize == other.fontSize && fontStyle == other.fontStyle &&
+                    imagePosition == other.imagePosition && richText == other.richText && wordWrap == other.wordWrap &&
+                    left == other.left && right == other.right && top == other.top && bottom == other.bottom &&
+                    fixedWidth == other.fixedWidth && fixedHeight == other.fixedHeight && offsetX == other.offsetX && offsetY == other.offsetY;
+            }
         }
 
         public static void SetBackground(GUIStyle style, Texture2D texture) {
