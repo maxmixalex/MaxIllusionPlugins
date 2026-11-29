@@ -1,32 +1,25 @@
-# KeybindAtlas 0.3.0
+# KeybindAtlas 0.4.0
 
-KeybindAtlas is a **native MaximumUI plugin** for Koikatsu / BepInEx 5. The entire interactive window is now constructed from MaximumUI `Window`, `HStack`, `VStack`, `ScrollView`, `SearchBox`, `ComboBox`, `Button` and `VirtualList` widgets. The former custom Unity `OnGUI` overlay has been removed. KeybindAtlas does not draw a competing skin, install an extra input handler, or modify MaximumUI's public SDK.
+A Koikatsu/BepInEx key-binding inspector built entirely with the shared **MaximumUI 0.5.3** widgets and runtime. It uses the existing Metro Dark theme and a compact, movable, resizable in-game window. No separate Unity `OnGUI` renderer or alternate input framework is used.
 
-## Usage
+The default **keyboard** page shows the visual QWERTY map and selected key details. A separate **binding list** page provides searchable rows. Switching pages prevents the large keyboard, entire list and editor from competing for the same space. Keycaps show short physical labels, with detailed assignments available on hover or click; use the extension page for numpad and mouse keys. A narrow screen stacks the detail panel beneath the keyboard with native scrolling rather than overflowing the game viewport.
 
-Press **F10** (configurable) to open. The map depicts a physical QWERTY keyboard with a separate extended-keys/numpad page, native clickable keycaps, occupancy and exact-conflict indicators, a searchable action list, and a details panel. Select a key to see its assignments, or search for a plugin/action and select the matching row. On narrow screens the detail panel moves beneath the keyboard; both areas use MaximumUI's native scroll system.
+## What is active in Koikatsu?
 
-The layout follows the host's Metro Light theme and focus behavior. An exact duplicate is marked with the built-in danger button state, while occupied keys use the primary button state. Possible conflicts and shared main keys appear in the textual details. There is no custom per-key painting or separate Unity IMGUI controls.
+The overlay shows the **current process and active Unity scene name**, without guessing that every installed plugin or shortcut works there. **Loaded plugins are visible by default**. An explicit `包含未加载配置` option adds inactive `.cfg` files for reference, clearly flagged as read-only; these files are not evidence that the plugin is running.
 
-## Sources and conflict detection
+A configuration's existence, a plugin being loaded in this process, and the associated hotkey being active in the current Maker/Studio/H/Free H screen are different facts. This inspector cannot infer a third-party plugin's per-scene guards from a BepInEx `KeyboardShortcut` or `KeyCode` alone; duplicates are configuration risks, not guaranteed simultaneous events. **The game and other mods may still respond to `Input.GetKeyDown` while the atlas is open.** Do not assume an overlay suppresses game actions. In particular, Escape is left to Koikatsu rather than being used by this plugin to dismiss the overlay.
 
-- Loaded plugins: inspect the actual BepInEx `ConfigEntry<KeyboardShortcut>` and `ConfigEntry<KeyCode>` values, retaining their original owning `ConfigFile`.
-- Offline configuration: read only `BepInEx/config/**/*.cfg` entries that explicitly declare `Setting type: KeyboardShortcut` or `KeyCode`, and mark them noneditable.
-- Exact duplicates are identical combos on loaded plugins. A bare `KeyCode` may trigger alongside shortcuts sharing its main key. Two regular shortcuts with differing modifiers are not automatically considered definite conflicts.
-- Configuration-based scanning does not discover hardcoded `Input.GetKeyDown`, native game controls, scene-specific activation rules, or private hotkey fields.
+## Controls and editing
 
-## Explicit editing
+- **F10**: open/close, configurable. Existing custom bindings are preserved; no migration or automatic conflict fixes.
+- **Keyboard / list**: inspect assignments and filter by plugin, action, or risk.
+- **Include offline configuration**: optional, read-only inspection of uninstalled/disabled configurations.
+- **Manual edit**: choose a loaded editable binding, click a keycap to stage it, optionally choose Ctrl/Shift/Alt, and explicitly confirm. External/right-side modifiers are preserved unless cleared.
+- **Refresh**: rescan live BepInEx settings and offline files only when requested or when opening/saving. It no longer scans every four seconds during gameplay.
 
-Choose an editable loaded binding, select **手动修改此绑定**, click a keycap to stage a new main key, optionally toggle Ctrl/Shift/Alt, then press **确认保存**. Only this confirmation writes to the original BepInEx setting and saves its configuration file. Offline bindings stay read-only. Unknown or right-side modifier keys are preserved unless the player explicitly clears them.
-
-There is **no automatic conflict resolution, rebind migration, profile override, swapping, or interception of third-party input**. A duplicate can be dangerous if the original key triggers a destructive action; resolve it manually using this tool or the source plugin.
-
-## Example
-
-If JuiceControl's menu shortcut and SkinEffects' “Clear all effects in H scene” are both bound to `Alpha0`, the atlas reports an exact conflict. Neither key is changed automatically.
-
-MaximumUI remains the shared runtime (currently 0.5.3). The Gallery is an independent optional developer plugin, currently opened with **Insert** by default.
+Only explicit confirmation writes to the original plugin's actual `ConfigEntry` and saves its `ConfigFile`. Offline entries are never edited. Hardcoded `Input.GetKeyDown`, native Koikatsu controls, private plugin hotkey fields and runtime action guards are not fully discoverable.
 
 ## Validation
 
-The repository CI compiles the production assembly, runs managed rule tests, checks source-level MaximumUI integration (including the absence of plugin `OnGUI`), and packages the result. Real Koikatsu mouse focus, window sizing and input routing still require in-game confirmation; a managed test cannot establish that those runtime interactions are perfect.
+The build checks that the production UI uses MaximumUI and has no plugin-owned `OnGUI`; managed previews exercise compact and narrow configurations with synthetic loaded/offline data. They are previews, not recorded live Koikatsu input. Windows game verification remains necessary for hotkey coexistence, mouse capture, maker/Studio/free-H switching, and window interactions.

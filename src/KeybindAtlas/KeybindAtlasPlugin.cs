@@ -5,21 +5,23 @@ using BepInEx.Configuration;
 using MaximumUI;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyFileVersion("0.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.4.0.0")]
 
 namespace KeybindAtlas {
     [BepInPlugin(GUID, "KeybindAtlas", Version)]
     public sealed class KeybindAtlasPlugin : BaseUnityPlugin {
         public const string GUID = "MaxMixAlex.KeybindAtlas";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
 
         private const string MountId = GUID + ".main";
         private ConfigEntry<KeyboardShortcut> toggle;
         private AtlasMaximumUIView view;
         private readonly List<AtlasBinding> entries = new List<AtlasBinding>();
-        private float nextScan;
-        private bool visible, editing;
+        private float nextContextCheck;
+        private bool visible, editing, showOffline;
+        private int page;
+        private string context = "未知";
         private int selectedKey = (int)KeyCode.Alpha0, filter, draftKey, draftMask;
         private string selectedId = "", search = "", plugin = "", status = "";
         private int[] draftModifiers = new int[0];
@@ -37,30 +39,46 @@ namespace KeybindAtlas {
                 Visible = false,
                 BuildEveryFrame = false,
                 SortOrder = 850,
-                Theme = MaximumTheme.MetroLight
+                Theme = MaximumTheme.MetroDark
             });
         }
 
         private void Update() {
-            if (visible && Input.GetKeyDown(KeyCode.Escape)) {
-                if (editing) {
-                    editing = false;
-                    status = "已取消暂存改键；未保存任何更改。";
-                    Refresh();
-                } else Close();
-                return;
-            }
+            // Escape is already meaningful to Koikatsu and may open its
+            // native pause/exit menu. Only the configured toggle and native
+            // MaximumUI close button manage this window.
             if (toggle != null && toggle.Value.IsDown() &&
                 !MaximumUIRuntime.IsAnyTextFieldFocused &&
                 !MaximumUIRuntime.IsModalOpen) {
                 if (visible) Close();
                 else Open();
             }
-            if (visible && Time.unscaledTime >= nextScan) Scan();
+            if (visible && Time.unscaledTime >= nextContextCheck) {
+                nextContextCheck = Time.unscaledTime + 2f;
+                string active = RuntimeContext();
+                if (!string.Equals(context, active, StringComparison.Ordinal)) {
+                    context = active;
+                    Refresh();
+                }
+            }
+        }
+
+        private static string RuntimeContext() {
+            string process = "未知进程";
+            string scene = "未知场景";
+            try {
+                process = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+            } catch (Exception) { }
+            try {
+                scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            } catch (Exception) { }
+            return process + " / " + scene;
         }
 
         private void Open() {
             visible = true;
+            context = RuntimeContext();
+            nextContextCheck = Time.unscaledTime + 2f;
             Scan();
             MaximumUIRuntime.SetVisible(MountId, true);
             MaximumUIRuntime.Focus(MountId);
@@ -80,7 +98,8 @@ namespace KeybindAtlas {
         }
 
         private void Scan() {
-            nextScan = Time.unscaledTime + 4f;
+            // Deliberate rescan on open/save/user request only. Reading many
+            // offline .cfg files every four seconds stutters busy KK scenes.
             List<AtlasBinding> discovered =
                 AtlasScanner.Scan(message => Logger.LogWarning(message));
             entries.Clear();
@@ -180,7 +199,8 @@ namespace KeybindAtlas {
                 Search = search, Plugin = plugin, SelectedId = selectedId,
                 SelectedKey = selectedKey, Filter = filter,
                 DraftKey = draftKey, DraftMask = draftMask,
-                Editing = editing, Status = status
+                Editing = editing, Status = status,
+                ShowOffline = showOffline, Page = page, Context = context
             };
             model.SelectKey = SelectKey;
             model.SelectBinding = SelectBinding;
@@ -209,6 +229,20 @@ namespace KeybindAtlas {
             model.ChangeSearch = s => { search = s ?? ""; Refresh(); };
             model.ChangePlugin = s => { plugin = s ?? ""; Refresh(); };
             model.ChangeFilter = value => { filter = value; Refresh(); };
+            model.ChangePage = value => {
+                if (value != 0 && value != 1) return;
+                page = value;
+                Refresh();
+            };
+            model.ChangeShowOffline = value => {
+                showOffline = value;
+                if (!showOffline && Find(selectedId) != null &&
+                    !Find(selectedId).IsLoaded) selectedId = "";
+                if (!showOffline && plugin.Length > 0 &&
+                    !entries.Exists(e => e.IsLoaded && e.PluginName == plugin))
+                    plugin = "";
+                Refresh();
+            };
             view.Model = model;
             MaximumUIRuntime.MarkDirty(view);
         }

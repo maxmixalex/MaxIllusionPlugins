@@ -3,15 +3,16 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace KeybindAtlas {
-    // Immutable-for-one-render snapshot of detected bindings and all
-    // staged UI choices. The overlay's physical keyboard is rendered by
-    // AtlasOverlayUI rather than an overflowing widget stack.
+    // Snapshot of one frame's MaximumUI model. Offline configuration is
+    // opt-in: the running KK executable is the default context.
     internal sealed class AtlasViewModel {
         internal List<AtlasBinding> Entries = new List<AtlasBinding>();
-        internal string Search = "", Plugin = "", SelectedId = "", Status = "";
+        internal string Search = "", Plugin = "", SelectedId = "", Status = "", Context = "";
         internal int SelectedKey = (int)KeyCode.Alpha0, Filter, DraftKey, DraftMask;
-        internal bool Editing;
-        internal Action<int> SelectKey, ChangeFilter, ChangeMask, StageKey;
+        internal bool Editing, ShowOffline;
+        internal int Page;
+        internal Action<bool> ChangeShowOffline;
+        internal Action<int> SelectKey, ChangeFilter, ChangeMask, StageKey, ChangePage;
         internal Action<string> SelectBinding, ChangeSearch, ChangePlugin;
         internal Action BeginEdit, Apply, Cancel, Rescan, Close;
 
@@ -24,6 +25,7 @@ namespace KeybindAtlas {
         internal List<AtlasBinding> Visible() {
             var matches = new List<AtlasBinding>();
             foreach (AtlasBinding entry in Entries) {
+                if (!ShowOffline && !entry.IsLoaded) continue;
                 bool searchMatch = AtlasRules.Search(entry, Search) ||
                     (!string.IsNullOrEmpty(Search) &&
                      AtlasScanner.Shortcut(entry).IndexOf(Search,
@@ -44,6 +46,7 @@ namespace KeybindAtlas {
         internal string[] Plugins() {
             var names = new List<string>();
             foreach (AtlasBinding entry in Entries) {
+                if (!ShowOffline && !entry.IsLoaded) continue;
                 if (!string.IsNullOrEmpty(entry.PluginName) &&
                     !names.Contains(entry.PluginName))
                     names.Add(entry.PluginName);

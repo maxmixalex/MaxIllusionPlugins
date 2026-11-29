@@ -12,10 +12,13 @@ namespace KeybindAtlas {
     /// </summary>
     internal sealed class AtlasMaximumUIView : View {
         internal AtlasViewModel Model;
-        private const float KeyUnit = 43f;
-        private const float KeyGap = 4f;
-        private const float KeyHeight = 34f;
-        private const float KeyboardWidth = 740f;
+        // Deliberately compact: Koikatsu must remain visible behind the editor.
+        private const float KeyUnit = 35f;
+        private const float KeyGap = 3f;
+        private const float KeyHeight = 29f;
+        private const float KeyboardWidth = 568f;
+        internal int PreviewScreenWidth;
+        internal int PreviewScreenHeight;
         private const string MountWindowKey = "keybind-atlas-window";
         private bool extraKeys;
 
@@ -63,14 +66,16 @@ namespace KeybindAtlas {
             AtlasViewModel m = Model ?? new AtlasViewModel();
             List<AtlasBinding> filtered = m.Visible();
             KeyData keys = BuildData(m, filtered);
-            int screenWidth = Screen.width > 0 ? Screen.width : 1200;
-            int screenHeight = Screen.height > 0 ? Screen.height : 800;
-            bool narrow = screenWidth < 1060;
-            float windowWidth = Math.Min(1064f, Math.Max(620f, screenWidth - 16f));
-            float windowHeight = Math.Min(730f, Math.Max(520f, screenHeight - 16f));
-            var window = new Window("KeybindAtlas 0.3.0",
+            int screenWidth = PreviewScreenWidth > 0 ? PreviewScreenWidth :
+                Screen.width > 0 ? Screen.width : 1200;
+            int screenHeight = PreviewScreenHeight > 0 ? PreviewScreenHeight :
+                Screen.height > 0 ? Screen.height : 800;
+            bool narrow = screenWidth < 960;
+            float windowWidth = Math.Min(920f, Math.Max(560f, screenWidth - 40f));
+            float windowHeight = Math.Min(616f, Math.Max(420f, screenHeight - 48f));
+            var window = new Window("KeybindAtlas 0.4.0",
                 windowWidth, windowHeight, MountWindowKey,
-                minWidth: 600f, minHeight: 480f, foldable: true,
+                minWidth: 560f, minHeight: 420f, foldable: true,
                 closable: true,
                 onVisibleChange: visible => {
                     if (!visible && m.Close != null) m.Close();
@@ -78,14 +83,16 @@ namespace KeybindAtlas {
                 Translucency = false
             };
 
-            var body = new VStack(10f, "atlas-body") {
+            var body = new VStack(6f, "atlas-body") {
                 BuildHeader(m, narrow),
+                BuildContextBar(m),
                 new Separator("atlas-header-separator"),
                 BuildContent(m, filtered, keys, narrow).ExpandHeight().ExpandWidth(),
-                new Separator("atlas-footer-separator"),
-                new Label(m.Status ?? "") {
+                new Label(string.IsNullOrEmpty(m.Status) ?
+                    "不会自动修改快捷键；游戏与其他插件的 Input 输入仍可能触发。" :
+                    m.Status) {
                     Role = LabelRole.Caption, WordWrap = true
-                }.Height(36f).ExpandWidth()
+                }.Height(28f).ExpandWidth()
             };
             window.Add(body.ExpandHeight().ExpandWidth());
             return window;
@@ -161,6 +168,21 @@ namespace KeybindAtlas {
             }.Height(32f).ExpandWidth();
         }
 
+        private Widget BuildContextBar(AtlasViewModel m) {
+            return new HStack(8f, "atlas-context-bar") {
+                new SegmentedControl<int>(m.Page, new[] { 0, 1 },
+                    index => index == 0 ? "键盘" : "绑定列表",
+                    m.ChangePage, "atlas-view-tabs").Width(190f).Height(30f),
+                new Checkbox("包含未加载配置", m.ShowOffline, m.ChangeShowOffline,
+                    "atlas-show-offline").Width(150f).Height(30f),
+                new Label("当前进程/场景：" +
+                    (string.IsNullOrEmpty(m.Context) ? "未知" : m.Context) +
+                    " · 场景是否会响应快捷键无法自动确定") {
+                    Role = LabelRole.Caption, WordWrap = false
+                }.Height(28f).ExpandWidth()
+            }.Height(32f).ExpandWidth();
+        }
+
         private void TogglePage() {
             extraKeys = !extraKeys;
             MaximumUIRuntime.MarkDirty(this);
@@ -178,46 +200,59 @@ namespace KeybindAtlas {
 
         private Widget BuildContent(AtlasViewModel m, List<AtlasBinding> filtered,
             KeyData keys, bool narrow) {
-            var keyboard = BuildKeyboardPanel(m, filtered, keys);
-            var details = BuildDetailPanel(m, filtered, keys);
+            // Do not put a full keyboard, a 200-row list and an editor into
+            // the same panel. Only one primary task is visible at a time.
+            if (m.Page == 1) return BuildListPage(m, filtered, keys, narrow);
+
+            Widget keyboard = BuildKeyboardPanel(m, filtered, keys);
+            Widget details = BuildDetailPanel(m, filtered, keys);
             if (narrow) {
-                return new ScrollView("atlas-narrow-scroll") {
-                    new VStack(12f) {
+                return new ScrollView("atlas-mobile-scroll") {
+                    new VStack(10f) {
                         keyboard.ExpandWidth(),
-                        details.ExpandWidth()
+                        details.MinHeight(220f).ExpandWidth()
                     }.ExpandWidth()
                 }.ExpandHeight().ExpandWidth();
             }
-            return new HStack(12f, "atlas-main-content") {
-                keyboard.Width(744f).ExpandHeight(),
-                details.MinWidth(250f).ExpandWidth().ExpandHeight()
+            return new HStack(10f, "atlas-main-content") {
+                keyboard.Width(592f).ExpandHeight(),
+                details.MinWidth(240f).ExpandWidth().ExpandHeight()
+            }.ExpandHeight().ExpandWidth();
+        }
+
+        private Widget BuildListPage(AtlasViewModel m,
+            List<AtlasBinding> filtered, KeyData keys, bool narrow) {
+            if (narrow) return new ScrollView("atlas-list-narrow-scroll") {
+                new VStack(8f) {
+                    BuildResults(m, filtered).MinHeight(210f).ExpandWidth(),
+                    BuildDetailPanel(m, filtered, keys).MinHeight(220f).ExpandWidth()
+                }.ExpandWidth()
+            }.ExpandHeight().ExpandWidth();
+            return new HStack(10f, "atlas-list-content") {
+                BuildResults(m, filtered).ExpandWidth().ExpandHeight(),
+                BuildDetailPanel(m, filtered, keys).Width(280f).ExpandHeight()
             }.ExpandHeight().ExpandWidth();
         }
 
         private Widget BuildKeyboardPanel(AtlasViewModel m,
             List<AtlasBinding> filtered, KeyData keys) {
-            var panel = new VStack(9f, "atlas-keyboard-panel") {
-                new HStack(6f) {
-                    new Label(extraKeys ? "扩展键、数字小键盘和鼠标" :
-                        "QWERTY 键盘（点击键帽查看绑定）") {
+            return new VStack(10f, "atlas-keyboard-panel") {
+                new HStack(8f) {
+                    new Label(extraKeys ? "扩展键与鼠标" : "键盘布局") {
                         Role = LabelRole.Subheading
                     }.ExpandWidth(),
-                    new Label(filtered.Count + " / " + m.Entries.Count + " 项") {
+                    new Label(filtered.Count + " / " + m.Entries.Count + " 条设置") {
                         Role = LabelRole.Caption
-                    }.Width(110f)
+                    }.Width(118f)
                 }.Height(28f).ExpandWidth(),
                 BuildKeyboard(m, keys),
-                new Label("蓝色：已占用 · 红色：确定重复 · 浅色：未绑定" +
-                    " · 同键不同修饰键不自动判定冲突") {
-                    Role = LabelRole.Caption, WordWrap = true
-                }.Height(36f).ExpandWidth(),
-                new Separator("atlas-result-divider"),
-                new Label("操作列表（可搜索、选择并手动改键）") {
-                    Role = LabelRole.Subheading
-                }.Height(28f).ExpandWidth(),
-                BuildResults(m, filtered).ExpandHeight().ExpandWidth()
-            };
-            return panel.ExpandWidth().ExpandHeight();
+                new Label("蓝色：已绑定   红色：重复配置   灰色：未绑定") {
+                    Role = LabelRole.Caption
+                }.Height(24f).ExpandWidth(),
+                new Label("点击键帽查看对应操作。完整列表请切换至「绑定列表」。") {
+                    Role = LabelRole.Muted, WordWrap = true
+                }.Height(52f).ExpandWidth()
+            }.ExpandHeight().ExpandWidth();
         }
 
         private Widget BuildKeyboard(AtlasViewModel m, KeyData data) {
@@ -236,19 +271,17 @@ namespace KeybindAtlas {
                     AtlasRisk risk;
                     data.Risks.TryGetValue(code, out risk);
                     bool selected = m.Editing ? m.DraftKey == code : m.SelectedKey == code;
+                    // Keep narrow keys legible. Counts belong in the tooltip,
+                    // not on top of F1/F12 or other physical key labels.
                     string label = KeyLabel(name);
-                    if (total > 1) label += " ×" + total;
-                    else if (total == 1) label += " •";
                     int selectedCode = code;
                     var button = new Button(label,
                         () => { if (m.SelectKey != null) m.SelectKey(selectedCode); },
                         "atlas-key-" + code) {
-                        Variant = selected || (total > 0 && matched > 0)
-                            ? ButtonVariant.Primary
-                            : risk == AtlasRisk.Exact
-                                ? ButtonVariant.Danger
-                                : total == 0 ? ButtonVariant.Quiet :
-                                    ButtonVariant.Default
+                        Variant = selected ? ButtonVariant.Primary :
+                            risk == AtlasRisk.Exact ? ButtonVariant.Danger :
+                            total > 0 && matched > 0 ? ButtonVariant.Primary :
+                            total == 0 ? ButtonVariant.Quiet : ButtonVariant.Default
                     };
                     // Exact conflicts should stay red even while selected unless
                     // explicitly staging a new key.
@@ -256,14 +289,15 @@ namespace KeybindAtlas {
                         button.Variant = ButtonVariant.Danger;
                     string tip;
                     data.Tooltips.TryGetValue(code, out tip);
-                    button.TooltipText = tip ?? "未绑定";
+                    button.TooltipText = tip == null ? "未绑定" :
+                        total + " 个配置：" + tip;
                     row.Add(button.Width(KeyUnit * units).Height(KeyHeight));
                 }
                 board.Add(row.Height(KeyHeight));
             }
             return new ScrollView("atlas-keyboard-scroll") {
                 board.Width(KeyboardWidth)
-            }.Height(extraKeys ? 260f : 266f).ExpandWidth();
+            }.Height(extraKeys ? 198f : 206f).ExpandWidth();
         }
 
         private static bool ParseKey(string token, out string name,
@@ -353,14 +387,14 @@ namespace KeybindAtlas {
                 new Label("按键 " + AtlasScanner.Label(m.SelectedKey)) {
                     Role = LabelRole.Heading
                 }.Height(34f).ExpandWidth(),
-                new Label(matching.Count + " 个匹配绑定 · " +
+                new Label(matching.Count + " 条相关设置 · " +
                     RiskName(AtlasRules.MaximumRiskForKey(m.Entries, m.SelectedKey))) {
                     Role = LabelRole.Caption, WordWrap = true
                 }.Height(36f).ExpandWidth(),
                 new Separator("atlas-detail-divider")
             };
             if (matching.Count == 0) {
-                body.Add(new Label("本次筛选没有此按键的绑定。可从下方操作列表选择其他条目。") {
+                body.Add(new Label("没有匹配的绑定。切换筛选或点击其他键帽。") {
                     WordWrap = true, Role = LabelRole.Muted
                 }.Height(68f).ExpandWidth());
             } else {
@@ -378,7 +412,7 @@ namespace KeybindAtlas {
 
             body.Add(new Separator("atlas-editor-separator"));
             if (selected == null) {
-                body.Add(new Label("选择具体动作后可查看或修改绑定；不会自动重新映射。") {
+                body.Add(new Label("选择一项操作，才可手动修改绑定。") {
                     Role = LabelRole.Muted, WordWrap = true
                 }.Height(56f).ExpandWidth());
             } else {
