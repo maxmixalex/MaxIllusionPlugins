@@ -80,6 +80,7 @@ namespace KeybindAtlas {
         private List<AtlasBinding> focused = new List<AtlasBinding>();
         private GUIStyle mainLabel, mutedLabel, centeredLabel, tinyLabel,
             headingLabel, textInput, titleLabel;
+        private Font atlasFont;
         private bool extraPage, pluginMenu, stylesReady;
         private int calloutPage;
         private string calloutScope = "";
@@ -124,6 +125,14 @@ namespace KeybindAtlas {
 
         private void SetupStyles() {
             if (stylesReady && mainLabel != null) return;
+            try {
+                atlasFont = Font.CreateDynamicFontFromOSFont(new[] {
+                    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+                    "Yu Gothic UI", "Meiryo", "Noto Sans CJK SC", "Arial"
+                }, 16);
+                if (atlasFont != null)
+                    atlasFont.hideFlags = HideFlags.HideAndDontSave;
+            } catch (Exception) { atlasFont = null; }
             mainLabel = LabelStyle(15, TextAnchor.MiddleLeft, White);
             mutedLabel = LabelStyle(12, TextAnchor.MiddleLeft, Dim);
             centeredLabel = LabelStyle(15, TextAnchor.MiddleCenter, White);
@@ -141,6 +150,12 @@ namespace KeybindAtlas {
             textInput.normal.textColor = White;
             textInput.focused.textColor = White;
             textInput.hover.textColor = White;
+            if (atlasFont != null) {
+                mainLabel.font = mutedLabel.font =
+                    centeredLabel.font = tinyLabel.font =
+                    headingLabel.font = titleLabel.font =
+                    textInput.font = atlasFont;
+            }
             stylesReady = true;
         }
 
@@ -179,8 +194,23 @@ namespace KeybindAtlas {
         }
 
         private static string Cut(string s, int max) {
+            // One CJK ideograph takes roughly twice the space of a short
+            // Latin glyph. Trim by displayed width, not source characters,
+            // so Chinese labels do not clip into adjacent keyboard boxes.
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Length <= max ? s : s.Substring(0, Math.Max(1, max-1)) + "…";
+            int width = 0;
+            for (int i = 0; i < s.Length; i++) {
+                width += s[i] >= 0x2E80 ? 2 : 1;
+                if (width >= max && i < s.Length - 1)
+                    return s.Substring(0, i) + "…";
+            }
+            return s;
+        }
+
+        internal void Dispose() {
+            if (atlasFont != null) UnityEngine.Object.Destroy(atlasFont);
+            atlasFont = null;
+            stylesReady = false;
         }
 
         private bool Click(Rect r, string text, Color background, bool selected = false,

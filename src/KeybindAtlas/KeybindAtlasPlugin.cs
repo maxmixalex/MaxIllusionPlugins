@@ -67,9 +67,15 @@ namespace KeybindAtlas {
             editing = false;
         }
 
-        private void OnDisable() { Close(); overlay = null; }
+        private void ReleaseOverlay() {
+            Close();
+            if (overlay != null) overlay.Dispose();
+            overlay = null;
+        }
 
-        private void OnDestroy() { Close(); overlay = null; }
+        private void OnDisable() { ReleaseOverlay(); }
+
+        private void OnDestroy() { ReleaseOverlay(); }
 
         private void Scan() {
             nextScan = Time.unscaledTime + 4f;
